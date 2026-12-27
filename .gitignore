@@ -1,0 +1,54 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Database and backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+backups/
+
+# Temporary files
+tmp/
+temp/
+.cache/
+
+# Test coverage
+.coverage
+htmlcov/

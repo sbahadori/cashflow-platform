@@ -1,0 +1,139 @@
+
+from datetime import datetime
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+
+
+class AnnualPlan(Base):
+    __tablename__ = "annual_plans"
+    __table_args__ = (
+        UniqueConstraint("year", name="uq_annual_plan_year"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, index=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+
+    months = relationship(
+        "MonthlyPlan",
+        back_populates="annual_plan",
+        cascade="all, delete-orphan",
+    )
+
+
+class MonthlyPlan(Base):
+    __tablename__ = "monthly_plans"
+    __table_args__ = (
+        UniqueConstraint(
+            "annual_plan_id", "month",
+            name="uq_monthly_plan"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    annual_plan_id: Mapped[int] = mapped_column(
+        ForeignKey("annual_plans.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    month: Mapped[int] = mapped_column(Integer)
+    target: Mapped[float] = mapped_column(Numeric(20, 2), default=0)
+    achievement_rate: Mapped[float] = mapped_column(
+        Float, default=100
+    )
+
+    # سهم هفته‌ها به صورت JSON در دیتابیس
+    weekly_shares: Mapped[str] = mapped_column(
+        String(100), default="30,25,20,25"
+    )
+
+    annual_plan = relationship(
+        "AnnualPlan", back_populates="months"
+    )
+
+
+class Gateway(Base):
+    __tablename__ = "gateways"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    share_percent: Mapped[float] = mapped_column(Float, default=0)
+    settlement_days: Mapped[int] = mapped_column(Integer, default=1)
+    fee_percent: Mapped[float] = mapped_column(Float, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class WeeklyActualCashIn(Base):
+    __tablename__ = "weekly_actual_cashins"
+    __table_args__ = (
+        UniqueConstraint(
+            "plan_year", "plan_month", "week_number",
+            name="uq_weekly_actual_cash_in"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plan_year: Mapped[int] = mapped_column(Integer)
+    plan_month: Mapped[int] = mapped_column(Integer)
+    week_number: Mapped[int] = mapped_column(Integer)
+
+    actual_amount: Mapped[float] = mapped_column(
+        Numeric(20, 2), default=0
+    )
+
+
+class MarketingMedium(Base):
+    __tablename__ = "marketing_media"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(150), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class MarketingWeeklyBudget(Base):
+    __tablename__ = "marketing_weekly_budgets"
+    __table_args__ = (
+        UniqueConstraint(
+            "year", "month", "medium_id", "week_number",
+            name="uq_marketing_budget"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    year: Mapped[int] = mapped_column(Integer, index=True)
+    month: Mapped[int] = mapped_column(Integer)
+
+    medium_id: Mapped[int] = mapped_column(
+        ForeignKey("marketing_media.id", ondelete="CASCADE")
+    )
+
+    week_number: Mapped[int] = mapped_column(Integer)
+
+    approved_budget: Mapped[float] = mapped_column(
+        Numeric(20, 2), default=0
+    )
+    actual_spend: Mapped[float] = mapped_column(
+        Numeric(20, 2), default=0
+    )
+
+    medium = relationship("MarketingMedium")
