@@ -127,14 +127,15 @@ def calculate_cashflow(
     return result
 
 
+
 def calculate_annual_cashflow(
     weekly_forecast: list[dict],
     gateways: list[dict],
-    gateway_monthly_shares: dict,
+    gateway_annual_weekly_shares: dict,
     plans: dict,
 ):
     """
-    Calculate annual expected cash inflows.
+    Calculate annual expected cash inflows by gateway.
 
     Includes:
     - Settlements from sales before the first forecast week.
@@ -149,6 +150,7 @@ def calculate_annual_cashflow(
             "weeks": [],
             "carryover": {
                 "expected_cash_in": 0.0,
+                "gateway_cash_ins": [],
             },
         }
 
@@ -171,9 +173,22 @@ def calculate_annual_cashflow(
             "end_date_jalali": week.get("end_date_jalali"),
             "forecast_sales": float(week["forecast_sales"]),
             "expected_cash_in": 0.0,
+            "gateway_cash_ins": [],
         })
 
-    carryover_cash = 0.0
+    # Initialize gateway amounts for every week.
+    weekly_gateway_totals = []
+
+    for _ in result:
+        weekly_gateway_totals.append({
+            gateway["gateway_id"]: 0.0
+            for gateway in gateways
+        })
+
+    carryover_gateway_totals = {
+        gateway["gateway_id"]: 0.0
+        for gateway in gateways
+    }
 
     max_settlement_days = max(
         (
@@ -183,8 +198,7 @@ def calculate_annual_cashflow(
         default=0,
     )
 
-    # Include sales before the first forecast week
-    # if their settlement falls inside the forecast period.
+    # Include sales before the first forecast week.
     previous_sales = []
 
     for day_offset in range(max_settlement_days, 0, -1):
@@ -200,7 +214,7 @@ def calculate_annual_cashflow(
             "amount": sale_amount,
         })
 
-    # Collect all sales: previous days + forecast days.
+    # Collect previous sales and all forecast sales.
     all_daily_sales = previous_sales.copy()
 
     for week in weekly_forecast:
@@ -233,17 +247,13 @@ def calculate_annual_cashflow(
             if sale_amount == 0:
                 continue
 
-            jalali_year, jalali_month, gateway_week = (
-                get_gateway_week_number(sale_date)
+            # Determine Saturday of the sale's week.
+            week_start_date = sale_date - timedelta(
+                days=(sale_date.weekday() - 5) % 7
             )
 
-            custom_share = gateway_monthly_shares.get(
-                (
-                    jalali_year,
-                    jalali_month,
-                    gateway_week,
-                    gateway_id,
-                )
+            custom_share = gateway_annual_weekly_shares.get(
+                (week_start_date, gateway_id)
             )
 
             share = (
@@ -266,7 +276,7 @@ def calculate_annual_cashflow(
                 continue
 
             if cash_date > last_day:
-                carryover_cash += net_cash
+                carryover_gateway_totals[gateway_id] += net_cash
                 continue
 
             cash_week_index = (
@@ -274,22 +284,66 @@ def calculate_annual_cashflow(
             ).days // 7
 
             if 0 <= cash_week_index < len(result):
-                result[cash_week_index][
-                    "expected_cash_in"
+                weekly_gateway_totals[cash_week_index][
+                    gateway_id
                 ] += net_cash
 
-    for row in result:
+    # Build gateway-level weekly output.
+    for index, row in enumerate(result):
+        gateway_details = []
+
+        for gateway in gateways:
+            gateway_id = gateway["gateway_id"]
+
+            gateway_amount = round(
+                weekly_gateway_totals[index][gateway_id],
+                2,
+            )
+
+            gateway_details.append({
+                "gateway_id": gateway_id,
+                "name": gateway["name"],
+                "expected_cash_in": gateway_amount,
+            })
+
+        row["gateway_cash_ins"] = gateway_details
+
+        # Total is calculated from the displayed gateway amounts.
         row["expected_cash_in"] = round(
-            row["expected_cash_in"],
+            sum(
+                item["expected_cash_in"]
+                for item in gateway_details
+            ),
             2,
         )
+
+    # Build carryover gateway breakdown.
+    carryover_details = []
+
+    for gateway in gateways:
+        gateway_id = gateway["gateway_id"]
+
+        carryover_details.append({
+            "gateway_id": gateway_id,
+            "name": gateway["name"],
+            "expected_cash_in": round(
+                carryover_gateway_totals[gateway_id],
+                2,
+            ),
+        })
+
+    carryover_total = round(
+        sum(
+            item["expected_cash_in"]
+            for item in carryover_details
+        ),
+        2,
+    )
 
     return {
         "weeks": result,
         "carryover": {
-            "expected_cash_in": round(
-                carryover_cash,
-                2,
-            ),
+            "expected_cash_in": carryover_total,
+            "gateway_cash_ins": carryover_details,
         },
     }

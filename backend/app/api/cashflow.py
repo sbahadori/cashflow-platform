@@ -9,13 +9,16 @@ from app.models import (
     MonthlyPlan,
     Gateway,
     GatewayWeeklyShare,
+    GatewayAnnualWeeklyShare,
     WeeklyActualCashIn,
     AnnualWeeklyActualCashIn,
+    GatewayAnnualWeeklyActualCashIn,
 )
 
 from app.schemas import (
     ActualCashInInput,
     AnnualActualCashInInput,
+    GatewayAnnualActualCashInInput,
 )
 
 from app.services.forecast_engine import (
@@ -236,6 +239,110 @@ def save_annual_actual_cash_in(
         "actual_amount": float(item.actual_amount),
     }
 
+@router.put("/annual-actual-by-gateway")
+def save_gateway_annual_actual_cash_in(
+    payload: GatewayAnnualActualCashInInput,
+    db: Session = Depends(get_db),
+):
+    if not 1300 <= payload.year <= 1600:
+        raise HTTPException(
+            400,
+            "Year must be between 1300 and 1600",
+        )
+
+    valid_weeks = build_year_weekly_forecast(
+        payload.year,
+        {},
+    )
+
+    valid_week_starts = {
+        date.fromisoformat(week["start_date"])
+        for week in valid_weeks
+    }
+
+    if payload.week_start_date not in valid_week_starts:
+        raise HTTPException(
+            400,
+            "Invalid week_start_date for the selected year",
+        )
+
+    gateways = (
+        db.query(Gateway)
+        .filter(Gateway.active == True)
+        .all()
+    )
+
+    active_gateway_ids = {
+        gateway.id for gateway in gateways
+    }
+
+    submitted_gateway_ids = [
+        item.gateway_id for item in payload.gateways
+    ]
+
+    if len(submitted_gateway_ids) != len(
+        set(submitted_gateway_ids)
+    ):
+        raise HTTPException(
+            400,
+            "Duplicate gateway_id values are not allowed",
+        )
+
+    if set(submitted_gateway_ids) != active_gateway_ids:
+        raise HTTPException(
+            400,
+            "Actual Cash In must be provided for every active gateway",
+        )
+
+    existing_records = (
+        db.query(GatewayAnnualWeeklyActualCashIn)
+        .filter(
+            GatewayAnnualWeeklyActualCashIn.plan_year
+            == payload.year,
+            GatewayAnnualWeeklyActualCashIn.week_start_date
+            == payload.week_start_date,
+        )
+        .all()
+    )
+
+    existing_map = {
+        record.gateway_id: record
+        for record in existing_records
+    }
+
+    for gateway_item in payload.gateways:
+        record = existing_map.get(
+            gateway_item.gateway_id
+        )
+
+        if not record:
+            record = GatewayAnnualWeeklyActualCashIn(
+                plan_year=payload.year,
+                week_start_date=payload.week_start_date,
+                gateway_id=gateway_item.gateway_id,
+            )
+            db.add(record)
+
+        record.actual_amount = gateway_item.actual_amount
+
+    db.commit()
+
+    return {
+        "message": "Gateway Annual Actual Cash In saved",
+        "year": payload.year,
+        "week_start_date": payload.week_start_date,
+        "gateways": [
+            {
+                "gateway_id": item.gateway_id,
+                "actual_amount": item.actual_amount,
+            }
+            for item in payload.gateways
+        ],
+        "total_actual_cash_in": sum(
+            item.actual_amount
+            for item in payload.gateways
+        ),
+    }
 
 @router.get("/{year}")
 def get_annual_cashflow_forecast(
@@ -276,30 +383,27 @@ def get_annual_cashflow_forecast(
         for g in gateways
     ]
 
-    gateway_share_records = (
-        db.query(GatewayWeeklyShare)
+    gateway_annual_share_records = (
+        db.query(GatewayAnnualWeeklyShare)
         .filter(
-            GatewayWeeklyShare.year >= year - 1,
-            GatewayWeeklyShare.year <= year + 1,
+            GatewayAnnualWeeklyShare.plan_year == year,
         )
         .all()
     )
 
-    gateway_monthly_shares = {
+    gateway_annual_weekly_shares = {
         (
-            record.year,
-            record.month,
-            record.week_number,
+            record.week_start_date,
             record.gateway_id,
         ): float(record.share_percent)
-        for record in gateway_share_records
+        for record in gateway_annual_share_records
     }
 
 
     annual = calculate_annual_cashflow(
         forecast,
         gateway_data,
-        gateway_monthly_shares,
+        gateway_annual_weekly_shares,
         plans,
     )
 
@@ -316,16 +420,70 @@ def get_annual_cashflow_forecast(
         for row in actuals
     }
 
+    gateway_actuals = (
+        db.query(GatewayAnnualWeeklyActualCashIn)
+        .filter(
+            GatewayAnnualWeeklyActualCashIn.plan_year == year,
+        )
+        .all()
+    )
+
+    gateway_actual_map = {}
+    gateway_actual_totals = {}
+
+    for record in gateway_actuals:
+        key = (
+            record.week_start_date,
+            record.gateway_id,
+        )
+
+        gateway_actual_map[key] = float(
+            record.actual_amount
+        )
+
+        gateway_actual_totals.setdefault(
+            record.week_start_date,
+            0.0,
+        )
+
+        gateway_actual_totals[
+            record.week_start_date
+        ] += float(record.actual_amount)
 
     for row in annual["weeks"]:
         week_start = date.fromisoformat(
             row["start_date"]
         )
 
-        row["actual_cash_in"] = actual_map.get(
-            week_start,
-            0.0,
+        has_gateway_actuals = (
+            week_start in gateway_actual_totals
         )
+
+        for gateway_item in row["gateway_cash_ins"]:
+            gateway_id = gateway_item["gateway_id"]
+
+            actual_amount = gateway_actual_map.get(
+                (week_start, gateway_id)
+            )
+
+            gateway_item["actual_cash_in"] = actual_amount
+
+            gateway_item["cash_in_variance"] = (
+                actual_amount - gateway_item["expected_cash_in"]
+                if actual_amount is not None
+                else None
+            )
+
+        if has_gateway_actuals:
+            row["actual_cash_in"] = round(
+                gateway_actual_totals[week_start],
+                2,
+            )
+        else:
+            row["actual_cash_in"] = actual_map.get(
+                week_start,
+                0.0,
+            )
 
         row["cash_in_variance"] = (
             row["actual_cash_in"]
