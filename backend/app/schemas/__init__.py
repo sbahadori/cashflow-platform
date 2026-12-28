@@ -1,4 +1,4 @@
-from datetime import date
+﻿from datetime import date
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, List
 
@@ -106,6 +106,21 @@ class MarketingBudgetInput(BaseModel):
     actual_spend: float = Field(ge=0)
 
 
+
+class MarketingApprovedBudgetInput(BaseModel):
+    year: int
+    month: int = Field(ge=1, le=12)
+    medium_id: int
+    week_number: int = Field(ge=1, le=4)
+    approved_budget: float = Field(ge=0)
+
+
+class MarketingActualSpendInput(BaseModel):
+    year: int
+    month: int = Field(ge=1, le=12)
+    medium_id: int
+    week_number: int = Field(ge=1, le=4)
+    actual_spend: float = Field(ge=0)
 class ForecastWeekOutput(BaseModel):
     week_number: int
     start_date: str
@@ -119,3 +134,4 @@ class MarketingSummaryOutput(BaseModel):
     total_actual: float
     remaining_budget: float
     consumption_percent: float
+

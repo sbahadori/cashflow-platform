@@ -254,3 +254,132 @@ class MarketingWeeklyBudget(Base):
     )
 
     medium = relationship("MarketingMedium")
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(
+        String(100), unique=True, index=True
+    )
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(20), default="user")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow,
+        onupdate=datetime.utcnow
+    )
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    token_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+
+    user = relationship("User")
+
+class MarketingMonthLock(Base):
+    __tablename__ = "marketing_month_locks"
+    __table_args__ = (
+        UniqueConstraint(
+            "year", "month",
+            name="uq_marketing_month_lock",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    year: Mapped[int] = mapped_column(Integer)
+    month: Mapped[int] = mapped_column(Integer)
+
+    is_locked: Mapped[bool] = mapped_column(
+        Boolean, default=False
+    )
+
+    locked_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    locked_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+
+    unlocked_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    unlocked_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+
+class MarketingAuditLog(Base):
+    __tablename__ = "marketing_audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    action: Mapped[str] = mapped_column(String(50), index=True)
+
+    year: Mapped[int] = mapped_column(Integer, index=True)
+    month: Mapped[int] = mapped_column(Integer)
+
+    medium_id: Mapped[int | None] = mapped_column(
+        ForeignKey("marketing_media.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    week_number: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+
+    field_name: Mapped[str | None] = mapped_column(
+        String(50), nullable=True
+    )
+
+    old_value: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+
+    new_value: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+
+    details: Mapped[str | None] = mapped_column(
+        String(1000), nullable=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, index=True
+    )
+
+    user = relationship("User")
+    medium = relationship("MarketingMedium")

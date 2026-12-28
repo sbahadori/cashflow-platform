@@ -332,3 +332,134 @@ td {
 }
 
 
+
+/* Marketing Budget Matrix */
+
+.marketing-matrix {
+  min-width: 1500px;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.marketing-matrix th,
+.marketing-matrix td {
+  text-align: center;
+  vertical-align: middle;
+  padding: 9px 7px;
+  white-space: nowrap;
+}
+
+.marketing-matrix thead tr:first-child th {
+  background: #e8eef7;
+  color: #172b4d;
+  font-weight: 700;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.marketing-matrix thead tr:nth-child(2) th {
+  background: #f1f5f9;
+  font-size: 12px;
+}
+
+.marketing-matrix th:first-child,
+.marketing-matrix td:first-child {
+  width: 170px;
+  min-width: 170px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.marketing-matrix td input {
+  width: 105px;
+  min-width: 0;
+  padding: 8px 5px;
+  text-align: center;
+}
+
+.marketing-matrix td button {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.marketing-matrix th:nth-child(5n + 2),
+.marketing-matrix td:nth-child(5n + 2) {
+  border-right: 2px solid #cbd5e1;
+}
+
+.marketing-matrix tbody tr:hover {
+  background: #f8fafc;
+}
+
+.marketing-matrix .medium-name {
+  background: #f8fafc;
+  text-align: right;
+}
+
+@media (max-width: 800px) {
+  .marketing-matrix {
+    min-width: 1500px;
+  }
+
+  .marketing-matrix td input {
+    width: 90px;
+  }
+}
+
+
+/* Authentication */
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f4f6fa;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 32px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .08);
+}
+
+.auth-card h2 {
+  margin: 0 0 8px;
+  color: #172b4d;
+}
+
+.auth-card p {
+  color: #65758b;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.auth-card label {
+  display: block;
+  margin: 16px 0 6px;
+  font-size: 13px;
+}
+
+.auth-card input {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #d5dce6;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.auth-card button {
+  width: 100%;
+  margin-top: 22px;
+}
+
+.auth-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
