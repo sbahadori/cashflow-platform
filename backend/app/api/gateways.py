@@ -4,10 +4,23 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import Gateway, GatewayWeeklyShare
+from datetime import date, timedelta
+
+from app.models import (
+    Gateway,
+    GatewayWeeklyShare,
+    GatewayAnnualWeeklyShare,
+)
+
 from app.schemas import (
     GatewayInput,
     GatewayMonthlySharesInput,
+    GatewayAnnualWeeklySharesInput,
+)
+
+from app.services.forecast_engine import (
+    build_year_weekly_forecast,
+    jalali_to_gregorian,
 )
 
 
@@ -196,6 +209,268 @@ def save_gateway_monthly_shares(
         "message": "Monthly gateway shares saved",
         "year": payload.year,
         "month": payload.month,
+    }
+
+@router.get("/annual-shares/{year}/{month}")
+def get_gateway_annual_weekly_shares(
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+):
+    if not 1300 <= year <= 1600:
+        raise HTTPException(400, "Invalid year")
+
+    if not 1 <= month <= 12:
+        raise HTTPException(400, "Invalid month")
+
+    month_start = jalali_to_gregorian(year, month, 1)
+
+    if month == 12:
+        next_month_start = jalali_to_gregorian(year + 1, 1, 1)
+    else:
+        next_month_start = jalali_to_gregorian(year, month + 1, 1)
+
+    all_weeks = build_year_weekly_forecast(year, {})
+
+    month_weeks = [
+        week
+        for week in all_weeks
+        if (
+            date.fromisoformat(week["start_date"]) < next_month_start
+            and date.fromisoformat(week["end_date"]) >= month_start
+        )
+    ]
+
+    gateways = (
+        db.query(Gateway)
+        .filter(Gateway.active == True)
+        .order_by(Gateway.id)
+        .all()
+    )
+
+    records = (
+        db.query(GatewayAnnualWeeklyShare)
+        .filter(
+            GatewayAnnualWeeklyShare.plan_year == year,
+            GatewayAnnualWeeklyShare.week_start_date.in_([
+                date.fromisoformat(week["start_date"])
+                for week in month_weeks
+            ]),
+        )
+        .all()
+    )
+
+    share_map = {
+        (record.week_start_date, record.gateway_id):
+            float(record.share_percent)
+        for record in records
+    }
+
+    result_weeks = []
+
+    for week in month_weeks:
+        week_start = date.fromisoformat(week["start_date"])
+
+        result_weeks.append({
+            "week_number": week["week_number"],
+            "week_start_date": week["start_date"],
+            "week_end_date": week["end_date"],
+            "gateways": [
+                {
+                    "gateway_id": gateway.id,
+                    "name": gateway.name,
+                    "share_percent": share_map.get(
+                        (week_start, gateway.id),
+                        float(gateway.share_percent),
+                    ),
+                    "is_custom": (
+                        (week_start, gateway.id) in share_map
+                    ),
+                }
+                for gateway in gateways
+            ],
+        })
+
+    return {
+        "year": year,
+        "month": month,
+        "weeks": result_weeks,
+    }
+    
+
+@router.put("/annual-shares")
+def save_gateway_annual_weekly_shares(
+    payload: GatewayAnnualWeeklySharesInput,
+    db: Session = Depends(get_db),
+):
+    if not 1300 <= payload.year <= 1600:
+        raise HTTPException(400, "Invalid year")
+
+    if not 1 <= payload.month <= 12:
+        raise HTTPException(400, "Invalid month")
+
+    # Calculate the selected Jalali month's Gregorian boundaries.
+    month_start = jalali_to_gregorian(
+        payload.year,
+        payload.month,
+        1,
+    )
+
+    if payload.month == 12:
+        next_month_start = jalali_to_gregorian(
+            payload.year + 1,
+            1,
+            1,
+        )
+    else:
+        next_month_start = jalali_to_gregorian(
+            payload.year,
+            payload.month + 1,
+            1,
+        )
+
+    # Get valid annual week start dates.
+    all_weeks = build_year_weekly_forecast(payload.year, {})
+
+    valid_weeks = {
+        date.fromisoformat(week["start_date"]):
+        date.fromisoformat(week["end_date"])
+        for week in all_weeks
+    }
+
+    submitted_dates = [
+        item.week_start_date
+        for item in payload.weeks
+    ]
+
+    if len(submitted_dates) != len(set(submitted_dates)):
+        raise HTTPException(
+            400,
+            "Duplicate week_start_date values are not allowed",
+        )
+
+    # Validate that every submitted week exists and overlaps the selected month.
+    for week in payload.weeks:
+        week_start = week.week_start_date
+
+        if week_start not in valid_weeks:
+            raise HTTPException(
+                400,
+                f"Invalid week_start_date: {week_start}",
+            )
+
+        week_end = valid_weeks[week_start]
+
+        if not (
+            week_start < next_month_start
+            and week_end >= month_start
+        ):
+            raise HTTPException(
+                400,
+                f"Week {week_start} does not belong to selected month",
+            )
+
+    active_gateways = (
+        db.query(Gateway)
+        .filter(Gateway.active == True)
+        .order_by(Gateway.id)
+        .all()
+    )
+
+    active_ids = {
+        gateway.id
+        for gateway in active_gateways
+    }
+
+    if not active_ids:
+        raise HTTPException(
+            400,
+            "No active gateways found",
+        )
+
+    # Validate every submitted week independently.
+    for week in payload.weeks:
+        submitted_gateway_ids = [
+            item.gateway_id
+            for item in week.gateways
+        ]
+
+        submitted_ids = set(submitted_gateway_ids)
+
+        if (
+            len(submitted_gateway_ids) != len(submitted_ids)
+            or submitted_ids != active_ids
+        ):
+            raise HTTPException(
+                400,
+                f"All active gateways must be included exactly once "
+                f"for week {week.week_start_date}",
+            )
+
+        if any(
+            item.share_percent < 0 or item.share_percent > 100
+            for item in week.gateways
+        ):
+            raise HTTPException(
+                400,
+                f"Gateway shares must be between 0 and 100 "
+                f"for week {week.week_start_date}",
+            )
+
+        total = sum(
+            item.share_percent
+            for item in week.gateways
+        )
+
+        if abs(total - 100) > 0.01:
+            raise HTTPException(
+                400,
+                f"Shares must total 100 for week {week.week_start_date}",
+            )
+
+    try:
+        # Upsert only submitted weeks. Never delete other weeks.
+        for week in payload.weeks:
+            for gateway_share in week.gateways:
+
+                record = (
+                    db.query(GatewayAnnualWeeklyShare)
+                    .filter(
+                        GatewayAnnualWeeklyShare.plan_year == payload.year,
+                        GatewayAnnualWeeklyShare.week_start_date
+                        == week.week_start_date,
+                        GatewayAnnualWeeklyShare.gateway_id
+                        == gateway_share.gateway_id,
+                    )
+                    .first()
+                )
+
+                if record is None:
+                    record = GatewayAnnualWeeklyShare(
+                        plan_year=payload.year,
+                        week_start_date=week.week_start_date,
+                        gateway_id=gateway_share.gateway_id,
+                        share_percent=gateway_share.share_percent,
+                    )
+                    db.add(record)
+                else:
+                    record.share_percent = gateway_share.share_percent
+
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "message": "Annual weekly gateway shares saved",
+        "year": payload.year,
+        "month": payload.month,
+        "saved_weeks": len(payload.weeks),
+        "week_start_dates": [
+            week.week_start_date.isoformat()
+            for week in payload.weeks
+        ],
     }
 
 

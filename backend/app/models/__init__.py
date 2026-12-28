@@ -114,6 +114,36 @@ class GatewayWeeklyShare(Base):
     gateway = relationship("Gateway")
 
 
+class GatewayAnnualWeeklyShare(Base):
+    __tablename__ = "gateway_annual_weekly_shares"
+    __table_args__ = (
+        UniqueConstraint(
+            "plan_year",
+            "week_start_date",
+            "gateway_id",
+            name="uq_gateway_annual_weekly_share",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    plan_year: Mapped[int] = mapped_column(Integer, index=True)
+
+    week_start_date: Mapped[date] = mapped_column(Date, index=True)
+
+    gateway_id: Mapped[int] = mapped_column(
+        ForeignKey("gateways.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    share_percent: Mapped[float] = mapped_column(
+        Numeric(5, 2),
+        default=0,
+    )
+
+    gateway = relationship("Gateway")
+    
+
 class WeeklyActualCashIn(Base):
     __tablename__ = "weekly_actual_cashins"
     __table_args__ = (
@@ -150,6 +180,42 @@ class AnnualWeeklyActualCashIn(Base):
     actual_amount: Mapped[float] = mapped_column(
         Numeric(20, 2), default=0
     )
+
+
+class GatewayAnnualWeeklyActualCashIn(Base):
+    __tablename__ = "gateway_annual_weekly_actual_cashins"
+    __table_args__ = (
+        UniqueConstraint(
+            "plan_year",
+            "week_start_date",
+            "gateway_id",
+            name="uq_gateway_annual_weekly_actual_cashin",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    plan_year: Mapped[int] = mapped_column(
+        Integer,
+        index=True,
+    )
+
+    week_start_date: Mapped[date] = mapped_column(
+        Date,
+        index=True,
+    )
+
+    gateway_id: Mapped[int] = mapped_column(
+        ForeignKey("gateways.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    actual_amount: Mapped[float] = mapped_column(
+        Numeric(20, 2),
+        default=0,
+    )
+
+    gateway = relationship("Gateway")
 
 
 class MarketingMedium(Base):

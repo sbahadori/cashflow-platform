@@ -19,6 +19,34 @@ type Gateway = {
   fee_percent: number;
 };
 
+type AnnualGatewayShare = {
+  gateway_id: number;
+  name: string;
+  share_percent: number;
+  is_custom: boolean;
+};
+
+type AnnualGatewayWeek = {
+  week_number: number;
+  week_start_date: string;
+  week_end_date: string;
+  gateways: AnnualGatewayShare[];
+};
+
+type AnnualGatewaySharesResponse = {
+  year: number;
+  month: number;
+  weeks: AnnualGatewayWeek[];
+};
+
+type GatewayCashIn = {
+  gateway_id: number;
+  name: string;
+  expected_cash_in: number;
+  actual_cash_in: number | null;
+  cash_in_variance: number | null;
+};
+
 type Week = {
   week_number: number;
   start_date: string;
@@ -27,6 +55,7 @@ type Week = {
   end_date_jalali: string;
   forecast_sales: number;
   expected_cash_in: number;
+  gateway_cash_ins: GatewayCashIn[];
   actual_cash_in: number;
   cash_in_variance: number;
 };
@@ -346,6 +375,8 @@ async function saveAnnualPlan(): Promise<void> {
 // ---------------- Cash Flow ----------------
 
 
+
+
 async function loadCashflow(): Promise<void> {
   const panel = document.querySelector<HTMLDivElement>("#cashflow");
   if (!panel) return;
@@ -377,25 +408,25 @@ async function loadCashflow(): Promise<void> {
 
     panel.innerHTML = `
       <div class="section-heading">
-        <h2>Cash Flow سالانه ${data.year}</h2>
+        <h2>Annual Cash Flow ${data.year}</h2>
         <span class="hint">
-          ${data.weeks.length} هفته | شنبه تا جمعه
+          ${data.weeks.length} weeks | Saturday to Friday
         </span>
       </div>
 
       <div class="summary-grid">
         <div class="summary-card">
-          <span>Forecast فروش سال</span>
+          <span>Annual Forecast Sales</span>
           <strong>${money(totalForecastSales)}</strong>
         </div>
 
         <div class="summary-card">
-          <span>Cash In پیش‌بینی‌شده</span>
+          <span>Expected Cash In</span>
           <strong>${money(totalExpectedCashIn)}</strong>
         </div>
 
         <div class="summary-card">
-          <span>Cash In واقعی</span>
+          <span>Actual Cash In</span>
           <strong>${money(totalActualCashIn)}</strong>
         </div>
 
@@ -405,51 +436,105 @@ async function loadCashflow(): Promise<void> {
         </div>
 
         <div class="summary-card">
-          <span>وصول خارج از افق سال</span>
+          <span>Cash In Carryover</span>
           <strong>${money(data.carryover.expected_cash_in)}</strong>
         </div>
       </div>
 
       <p class="hint">
-        مقدار Actual را برای هر هفته وارد کنید و ذخیره را بزنید.
-        اختلاف برابر Actual منهای Expected Cash In است.
+        Expand each week to view and enter Actual Cash In by Gateway.
+        Variance = Actual - Expected.
       </p>
 
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>هفته</th>
-              <th>از تاریخ</th>
-              <th>تا تاریخ</th>
-              <th>Forecast فروش</th>
-              <th>Cash In پیش‌بینی</th>
-              <th>Cash In واقعی</th>
+              <th>Week</th>
+              <th>Start Date</th>
+              <th>End Date</th>
+              <th>Forecast Sales</th>
+              <th>Expected Cash In</th>
+              <th>Actual Cash In</th>
               <th>Variance</th>
-              <th>عملیات</th>
+              <th>Gateway Details</th>
             </tr>
           </thead>
 
           <tbody>
             ${data.weeks.map(week => `
-              <tr data-week-start="${week.start_date}">
+              <tr>
                 <td>${week.week_number}</td>
                 <td>${week.start_date_jalali}</td>
                 <td>${week.end_date_jalali}</td>
                 <td>${money(week.forecast_sales)}</td>
                 <td>${money(week.expected_cash_in)}</td>
-                <td>
-                  <input
-                    class="actual"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value="${week.actual_cash_in}"
-                  />
-                </td>
+                <td>${money(week.actual_cash_in)}</td>
                 <td>${money(week.cash_in_variance)}</td>
                 <td>
-                  <button class="save-actual">ذخیره</button>
+                  <button
+                    type="button"
+                    class="toggle-gateway-details"
+                    data-week="${week.week_number}"
+                  >
+                    View Gateways
+                  </button>
+                </td>
+              </tr>
+
+              <tr
+                class="gateway-details-row"
+                data-week="${week.week_number}"
+                hidden
+              >
+                <td colspan="8">
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Gateway</th>
+                          <th>Expected Cash In</th>
+                          <th>Actual Cash In</th>
+                          <th>Variance</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        ${week.gateway_cash_ins.map(gateway => `
+                          <tr
+                            class="gateway-actual-item"
+                            data-gateway-id="${gateway.gateway_id}"
+                          >
+                            <td>${gateway.name}</td>
+                            <td>${money(gateway.expected_cash_in)}</td>
+                            <td>
+                              <input
+                                class="gateway-actual"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value="${gateway.actual_cash_in ?? ""}"
+                                placeholder="Enter actual"
+                              />
+                            </td>
+                            <td>
+                              ${gateway.cash_in_variance === null
+                                ? "—"
+                                : money(gateway.cash_in_variance)}
+                            </td>
+                          </tr>
+                        `).join("")}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="save-gateway-actual"
+                    data-week-start="${week.start_date}"
+                  >
+                    Save Gateway Actuals
+                  </button>
                 </td>
               </tr>
             `).join("")}
@@ -458,52 +543,386 @@ async function loadCashflow(): Promise<void> {
       </div>
     `;
 
-    panel.querySelectorAll<HTMLTableRowElement>("tbody tr")
-      .forEach(row => {
-        row.querySelector<HTMLButtonElement>(".save-actual")
-          ?.addEventListener("click", async event => {
-            const button = event.currentTarget as HTMLButtonElement;
-            const weekStartDate = row.dataset.weekStart;
-            const actual = Number(
-              row.querySelector<HTMLInputElement>(".actual")?.value || 0
-            );
+    // Expand / collapse Gateway details
+    panel.querySelectorAll<HTMLButtonElement>(
+      ".toggle-gateway-details"
+    ).forEach(button => {
+      button.addEventListener("click", () => {
+        const weekNumber = button.dataset.week;
+        const details = panel.querySelector<HTMLTableRowElement>(
+          `.gateway-details-row[data-week="${weekNumber}"]`
+        );
 
-            if (!weekStartDate || !Number.isFinite(actual) || actual < 0) {
-              showMessage("مقدار Actual یا تاریخ هفته معتبر نیست.", true);
-              return;
-            }
+        if (!details) return;
 
-            button.disabled = true;
-
-            try {
-              await request("/cashflow/annual-actual", {
-                method: "PUT",
-                body: JSON.stringify({
-                  year: selectedYear,
-                  week_start_date: weekStartDate,
-                  actual_amount: actual
-                })
-              });
-
-              showMessage(
-                `Cash In واقعی هفته ${row.cells[0].textContent} ذخیره شد.`
-              );
-
-              await loadCashflow();
-
-            } catch (error) {
-              showMessage(String(error), true);
-            } finally {
-              button.disabled = false;
-            }
-          });
+        details.hidden = !details.hidden;
+        button.textContent = details.hidden
+          ? "View Gateways"
+          : "Hide Gateways";
       });
+    });
+
+    // Save Actual Cash In by Gateway
+    panel.querySelectorAll<HTMLButtonElement>(
+      ".save-gateway-actual"
+    ).forEach(button => {
+      button.addEventListener("click", async () => {
+        const weekStartDate = button.dataset.weekStart;
+        const detailsRow = button.closest<HTMLTableRowElement>(
+          ".gateway-details-row"
+        );
+
+        if (!weekStartDate || !detailsRow) {
+          showMessage("Invalid week information.", true);
+          return;
+        }
+
+        const items = Array.from(
+          detailsRow.querySelectorAll<HTMLTableRowElement>(
+            ".gateway-actual-item"
+          )
+        );
+
+        const gateways: {
+          gateway_id: number;
+          actual_amount: number;
+        }[] = [];
+
+        for (const item of items) {
+          const gatewayId = Number(item.dataset.gatewayId);
+          const input = item.querySelector<HTMLInputElement>(
+            ".gateway-actual"
+          );
+
+          const rawValue = input?.value.trim() ?? "";
+
+          if (
+            !Number.isInteger(gatewayId) ||
+            gatewayId <= 0 ||
+            rawValue === ""
+          ) {
+            showMessage(
+              "Enter an Actual Cash In value for every Gateway.",
+              true
+            );
+            return;
+          }
+
+          const actualAmount = Number(rawValue);
+
+          if (
+            !Number.isFinite(actualAmount) ||
+            actualAmount < 0
+          ) {
+            showMessage(
+              "Actual Cash In must be a valid non-negative number.",
+              true
+            );
+            return;
+          }
+
+          gateways.push({
+            gateway_id: gatewayId,
+            actual_amount: actualAmount
+          });
+        }
+
+        if (gateways.length === 0) {
+          showMessage("No Gateway data found.", true);
+          return;
+        }
+
+        button.disabled = true;
+
+        try {
+          await request("/cashflow/annual-actual-by-gateway", {
+            method: "PUT",
+            body: JSON.stringify({
+              year: selectedYear,
+              week_start_date: weekStartDate,
+              gateways
+            })
+          });
+
+          showMessage(
+            `Gateway Actual Cash In for week ${weekStartDate} saved.`
+          );
+
+          await loadCashflow();
+
+        } catch (error) {
+          showMessage(String(error), true);
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
 
   } catch (error) {
     showMessage(String(error), true);
   }
 }
 
+
+async function loadAnnualGatewayShares(): Promise<void> {
+  const panel = document.querySelector<HTMLDivElement>(
+    "#annual-gateway-shares"
+  );
+
+  if (!panel) return;
+
+  try {
+    const data = await request<AnnualGatewaySharesResponse>(
+      `/gateways/annual-shares/${selectedYear}/${selectedMonth}`
+    );
+
+    const weeks = data.weeks;
+
+    const groups: AnnualGatewayWeek[][] = [];
+
+    for (let i = 0; i < weeks.length; i += 4) {
+      groups.push(weeks.slice(i, i + 4));
+    }
+
+    panel.innerHTML = `
+      <div class="section-heading">
+        <h3>توزیع سهم Gatewayها</h3>
+        <span class="hint">
+          ${monthNames[selectedMonth - 1]} ${selectedYear}
+        </span>
+      </div>
+
+      <p class="hint">
+        سهم هر هفته برای تمام روزهای شنبه تا جمعه اعمال می‌شود.
+        در صورت نبود سهم اختصاصی، سهم پیش‌فرض Gateway استفاده می‌شود.
+      </p>
+
+      ${groups.map((group, groupIndex) => `
+        <div class="annual-gateway-period">
+          <h4>دوره ${groupIndex + 1}</h4>
+
+          <div class="annual-gateway-grid">
+            ${group.map(week => `
+              <div
+                class="annual-gateway-week"
+                data-week-start="${week.week_start_date}"
+              >
+                <h4>
+                  هفته ${week.week_number}
+                </h4>
+
+                <p class="hint">
+                  ${week.week_start_date}
+                  <br />
+                  تا ${week.week_end_date}
+                </p>
+
+                ${week.gateways.map(gateway => `
+                  <div
+                    class="annual-gateway-item"
+                    data-week-start="${week.week_start_date}"
+                    data-gateway-id="${gateway.gateway_id}"
+                  >
+                    <label>${gateway.name}</label>
+
+                    <input
+                      class="annual-gateway-share"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value="${gateway.share_percent}"
+                    />
+
+                    <small>
+                      ${gateway.is_custom
+                        ? "اختصاصی"
+                        : "پیش‌فرض"}
+                    </small>
+                  </div>
+                `).join("")}
+
+                <p class="share-total">
+                  مجموع:
+                  <strong>100%</strong>
+                </p>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `).join("")}
+
+      <div class="section-heading">
+        <button id="save-annual-gateway-shares">
+          ذخیره سهم هفته‌ها
+        </button>
+      </div>
+    `;
+
+    updateAnnualGatewayShareTotals(panel);
+
+    panel.querySelectorAll<HTMLInputElement>(
+      ".annual-gateway-share"
+    ).forEach(input => {
+      input.addEventListener("input", () => {
+        const weekElement = input.closest<HTMLElement>(
+          ".annual-gateway-week"
+        );
+
+        if (weekElement) {
+          weekElement.dataset.dirty = "true";
+        }
+
+        updateAnnualGatewayShareTotals(panel);
+      });
+    });
+
+    panel.querySelector("#save-annual-gateway-shares")
+      ?.addEventListener("click", saveAnnualGatewayShares);
+
+  } catch (error) {
+    showMessage(String(error), true);
+  }
+}
+
+
+function updateAnnualGatewayShareTotals(
+  panel: HTMLElement
+): void {
+  panel.querySelectorAll<HTMLDivElement>(
+    ".annual-gateway-week"
+  ).forEach(weekElement => {
+    const inputs = Array.from(
+      weekElement.querySelectorAll<HTMLInputElement>(
+        ".annual-gateway-share"
+      )
+    );
+
+    const total = inputs.reduce(
+      (sum, input) => sum + Number(input.value || 0),
+      0
+    );
+
+    const totalElement = weekElement.querySelector(
+      ".share-total strong"
+    );
+
+    if (totalElement) {
+      totalElement.textContent = `${total.toFixed(2)}%`;
+    }
+
+    const valid = inputs.length > 0 &&
+      inputs.every(input => {
+        const value = Number(input.value);
+        return Number.isFinite(value) && value >= 0 && value <= 100;
+      }) &&
+      Math.abs(total - 100) <= 0.01;
+
+    weekElement.classList.toggle("share-invalid", !valid);
+  });
+}
+
+async function saveAnnualGatewayShares(): Promise<void> {
+  const panel = document.querySelector<HTMLDivElement>(
+    "#annual-gateway-shares"
+  );
+
+  if (!panel) return;
+
+  const weekElements = Array.from(
+    panel.querySelectorAll<HTMLDivElement>(
+      ".annual-gateway-week"
+    )
+  ).filter(weekElement => weekElement.dataset.dirty === "true");
+
+  const weeks = [];
+
+  for (const weekElement of weekElements) {
+    const items = Array.from(
+      weekElement.querySelectorAll<HTMLDivElement>(
+        ".annual-gateway-item"
+      )
+    );
+
+    if (items.length === 0) {
+      showMessage("اطلاعات Gatewayهای یک هفته موجود نیست.", true);
+      return;
+    }
+
+    const weekStartDate = weekElement.dataset.weekStart;
+
+    if (!weekStartDate) {
+      showMessage("تاریخ شروع هفته معتبر نیست.", true);
+      return;
+    }
+
+    const gateways = items.map(item => ({
+      gateway_id: Number(item.dataset.gatewayId),
+      share_percent: Number(
+        item.querySelector<HTMLInputElement>(
+          ".annual-gateway-share"
+        )?.value
+      )
+    }));
+
+    const total = gateways.reduce(
+      (sum, gateway) => sum + gateway.share_percent,
+      0
+    );
+
+    const valid = gateways.every(gateway =>
+      Number.isInteger(gateway.gateway_id) &&
+      gateway.gateway_id > 0 &&
+      Number.isFinite(gateway.share_percent) &&
+      gateway.share_percent >= 0 &&
+      gateway.share_percent <= 100
+    );
+
+    if (!valid || Math.abs(total - 100) > 0.01) {
+      showMessage(
+        `مجموع سهم Gatewayهای هفته ${weekStartDate} باید ۱۰۰٪ باشد.`,
+        true
+      );
+      return;
+    }
+
+    weeks.push({
+      week_start_date: weekStartDate,
+      gateways
+    });
+  }
+
+  if (weeks.length === 0) {
+    showMessage("هفته‌ای برای ذخیره وجود ندارد.", true);
+    return;
+  }
+
+  const button = panel.querySelector<HTMLButtonElement>(
+    "#save-annual-gateway-shares"
+  );
+
+  if (button) button.disabled = true;
+
+  try {
+    await request("/gateways/annual-shares", {
+      method: "PUT",
+      body: JSON.stringify({
+        year: selectedYear,
+        month: selectedMonth,
+        weeks
+      })
+    });
+
+    showMessage("سهم Gatewayهای هفته‌ها با موفقیت ذخیره شد.");
+
+    await loadAnnualGatewayShares();
+
+  } catch (error) {
+    showMessage(String(error), true);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
 
 // ---------------- Gateways ----------------
 
@@ -551,6 +970,7 @@ async function loadGateways(): Promise<void> {
           </tbody>
         </table>
       </div>
+      <div id="annual-gateway-shares"></div>
     `;
 
     panel.querySelectorAll<HTMLTableRowElement>("tbody tr")
@@ -596,6 +1016,8 @@ async function loadGateways(): Promise<void> {
 
     document.querySelector("#add-gateway")
       ?.addEventListener("click", addGateway);
+    
+    await loadAnnualGatewayShares();
 
   } catch (error) {
     showMessage(String(error), true);

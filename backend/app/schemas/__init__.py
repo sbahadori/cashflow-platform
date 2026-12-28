@@ -49,6 +49,23 @@ class GatewayMonthlySharesInput(BaseModel):
     month: int = Field(ge=1, le=12)
     gateways: List[GatewayWeeklyShareItem]
 
+class GatewayAnnualWeeklyShareGatewayInput(BaseModel):
+    gateway_id: int = Field(gt=0)
+    share_percent: float = Field(ge=0, le=100)
+
+
+class GatewayAnnualWeeklyShareWeekInput(BaseModel):
+    week_start_date: date
+    gateways: List[GatewayAnnualWeeklyShareGatewayInput]
+
+
+class GatewayAnnualWeeklySharesInput(BaseModel):
+    year: int = Field(ge=1300, le=1600)
+    month: int = Field(ge=1, le=12)
+    weeks: List[GatewayAnnualWeeklyShareWeekInput] = Field(
+        min_length=1
+    )
+    
 
 class ActualCashInInput(BaseModel):
     year: int
@@ -61,6 +78,20 @@ class AnnualActualCashInInput(BaseModel):
     year: int = Field(ge=1300, le=1600)
     week_start_date: date
     actual_amount: float = Field(ge=0)
+
+
+class GatewayActualCashInItem(BaseModel):
+    gateway_id: int = Field(gt=0)
+    actual_amount: float = Field(ge=0)
+
+
+class GatewayAnnualActualCashInInput(BaseModel):
+    year: int = Field(ge=1300, le=1600)
+    week_start_date: date
+    gateways: List[GatewayActualCashInItem] = Field(
+        min_length=1
+    )
+
 
 class MarketingMediumInput(BaseModel):
     name: str
