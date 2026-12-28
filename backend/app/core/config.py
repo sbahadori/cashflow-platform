@@ -1,4 +1,4 @@
-
+﻿
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:5173"
 
     DEFAULT_CURRENCY: str = "IRR"
+    SESSION_COOKIE_NAME: str = "cashflow_session"
+    SESSION_TTL_HOURS: int = 12
+    SESSION_COOKIE_SECURE: bool = False
+    SESSION_COOKIE_SAMESITE: str = "lax"
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -32,3 +36,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

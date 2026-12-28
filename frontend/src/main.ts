@@ -1,4 +1,4 @@
-
+﻿
 /// <reference types="vite/client" />
 import "./style.css";
 const API = "/api";
@@ -91,6 +91,90 @@ async function request<T>(
   return response.json() as Promise<T>;
 }
 
+type AuthUser = {
+  id: number;
+  username: string;
+  role: "admin" | "user";
+  is_active: boolean;
+};
+
+let currentUser: AuthUser | null = null;
+
+function renderLogin(): void {
+  const app = document.querySelector<HTMLDivElement>("#app");
+  if (!app) return;
+
+  app.innerHTML = `
+    <div class="auth-screen">
+      <form id="login-form" class="auth-card">
+        <h2>ورود به سامانه</h2>
+        <p>Cash Flow Management Platform</p>
+
+        <label for="login-username">نام کاربری</label>
+        <input id="login-username" name="username"
+               type="text" required autocomplete="username" />
+
+        <label for="login-password">رمز عبور</label>
+        <input id="login-password" name="password"
+               type="password" required autocomplete="current-password" />
+
+        <button type="submit">ورود</button>
+        <p id="login-error"></p>
+      </form>
+    </div>
+  `;
+
+  document.querySelector<HTMLFormElement>("#login-form")
+    ?.addEventListener("submit", async event => {
+      event.preventDefault();
+
+      const username = document.querySelector<HTMLInputElement>(
+        "#login-username"
+      )?.value.trim();
+
+      const password = document.querySelector<HTMLInputElement>(
+        "#login-password"
+      )?.value;
+
+      const errorElement = document.querySelector<HTMLElement>(
+        "#login-error"
+      );
+
+      try {
+        await request("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username, password })
+        });
+
+        currentUser = await request<AuthUser>("/auth/me");
+
+        renderLayout();
+        loadAnnualPlan();
+      } catch {
+        if (errorElement) {
+          errorElement.textContent = "نام کاربری یا رمز عبور صحیح نیست.";
+        }
+      }
+    });
+}
+
+async function initializeAuth(): Promise<void> {
+  try {
+    currentUser = await request<AuthUser>("/auth/me");
+
+    if (!currentUser.is_active) {
+      currentUser = null;
+      renderLogin();
+      return;
+    }
+
+    renderLayout();
+    loadAnnualPlan();
+  } catch {
+    currentUser = null;
+    renderLogin();
+  }
+}
 function money(value: number): string {
   return new Intl.NumberFormat("fa-IR", {
     maximumFractionDigits: 0
@@ -129,7 +213,10 @@ function renderLayout(): void {
           ).join("")}
         </select>
       </div>
-    </header>
+      <div class="auth-user">
+        <span>${currentUser?.username ?? ""} (${currentUser?.role === "admin" ? "مدیر" : "کاربر"})</span>
+        <button id="logout-button" class="secondary" type="button">خروج</button>
+      </div>    </header>
 
     <nav class="tabs">
       <button data-tab="annual" class="active">برنامه سالانه</button>
@@ -148,6 +235,16 @@ function renderLayout(): void {
     <div id="message" class="message"></div>
   `;
 
+  document.querySelector<HTMLButtonElement>("#logout-button")
+    ?.addEventListener("click", async () => {
+      try {
+        await request("/auth/logout", { method: "POST" });
+        currentUser = null;
+        renderLogin();
+      } catch (error) {
+        showMessage(String(error), true);
+      }
+    });
   document.querySelectorAll<HTMLButtonElement>("[data-tab]")
     .forEach(button => {
       button.addEventListener("click", () => {
@@ -1069,17 +1166,34 @@ type MarketingData = {
   };
 };
 
+type MarketingLock = {
+  year: number;
+  month: number;
+  is_locked: boolean;
+  locked_by: number | null;
+  locked_at: string | null;
+  unlocked_by: number | null;
+  unlocked_at: string | null;
+};
+
 async function loadMarketing(): Promise<void> {
   const panel = document.querySelector<HTMLDivElement>("#marketing");
   if (!panel) return;
 
   try {
-    const [media, data] = await Promise.all([
+    const [media, data, lock] = await Promise.all([
       request<Medium[]>("/marketing/media"),
       request<MarketingData>(
         `/marketing/${selectedYear}/${selectedMonth}`
+      ),
+      request<MarketingLock>(
+        `/marketing/lock/${selectedYear}/${selectedMonth}`
       )
     ]);
+
+    const isAdmin = currentUser?.role === "admin";
+    const isLocked = lock.is_locked;
+    const canEditApprovedBudget = isAdmin || !isLocked;
 
     const lookup = new Map(
       data.items.map(item => [
@@ -1099,6 +1213,17 @@ async function loadMarketing(): Promise<void> {
         </div>
       </div>
 
+      <div class="marketing-lock-status">
+        <span>
+          وضعیت ماه:
+          <strong>${isLocked ? "قفل‌شده" : "باز"}</strong>
+        </span>
+        ${isAdmin ? `
+          <button id="toggle-month-lock" class="secondary" type="button">
+            ${isLocked ? "بازکردن قفل ماه" : "قفل‌کردن ماه"}
+          </button>
+        ` : ""}
+      </div>
       <div class="summary-grid">
         <div class="summary-card">
           <span>بودجه مصوب</span>
@@ -1119,42 +1244,70 @@ async function loadMarketing(): Promise<void> {
       </div>
 
       <div class="table-wrap">
-        <table>
+        <table class="marketing-matrix">
           <thead>
             <tr>
-              <th>مدیا</th>
-              <th>هفته</th>
-              <th>بودجه مصوب</th>
-              <th>هزینه واقعی</th>
-              <th>مانده</th>
-              <th>ذخیره</th>
+              <th rowspan="2">مدیا</th>
+              ${[1, 2, 3, 4].map(week => `
+                <th colspan="4">هفته ${week}</th>
+              `).join("")}
+            </tr>
+            <tr>
+              ${[1, 2, 3, 4].map(() => `
+                <th>بودجه مصوب</th>
+                <th>هزینه واقعی</th>
+                <th>مانده</th>
+                <th>ذخیره</th>
+              `).join("")}
             </tr>
           </thead>
-          <tbody>
-            ${media.map(medium =>
-              [1, 2, 3, 4].map(week => {
-                const item = lookup.get(`${medium.id}-${week}`);
 
-                return `
-                  <tr data-medium="${medium.id}" data-week="${week}">
-                    <td>${medium.name}</td>
-                    <td>${week}</td>
+          <tbody>
+            ${media.map(medium => `
+              <tr data-medium="${medium.id}">
+                <td class="medium-name">${medium.name}</td>
+
+                ${[1, 2, 3, 4].map(week => {
+                  const item = lookup.get(`${medium.id}-${week}`);
+
+                  return `
                     <td>
-                      <input class="budget" type="number" min="0"
-                        value="${item?.approved_budget ?? 0}" />
+                      <input
+                        class="budget"
+                        data-week="${week}"
+                        type="number"
+                        min="0"
+                        value="${item?.approved_budget ?? 0}"
+                        ${canEditApprovedBudget ? "" : "disabled"}
+                      />
                     </td>
+
                     <td>
-                      <input class="spend" type="number" min="0"
-                        value="${item?.actual_spend ?? 0}" />
+                      <input
+                        class="spend"
+                        data-week="${week}"
+                        type="number"
+                        min="0"
+                        value="${item?.actual_spend ?? 0}"
+                      />
                     </td>
-                    <td class="remaining">
+
+                    <td class="remaining"
+                        data-week="${week}">
                       ${money(item?.remaining_budget ?? 0)}
                     </td>
-                    <td><button class="save-budget">ذخیره</button></td>
-                  </tr>
-                `;
-              }).join("")
-            ).join("")}
+
+                    <td>
+                      <button
+                        class="save-budget"
+                        data-week="${week}">
+                        ذخیره
+                      </button>
+                    </td>
+                  `;
+                }).join("")}
+              </tr>
+            `).join("")}
           </tbody>
         </table>
       </div>
@@ -1162,55 +1315,162 @@ async function loadMarketing(): Promise<void> {
 
     panel.querySelector("#initialize-media")
       ?.addEventListener("click", async () => {
-        await request("/marketing/initialize", { method: "POST" });
-        loadMarketing();
+        try {
+          await request("/marketing/initialize", {
+            method: "POST"
+          });
+          loadMarketing();
+        } catch (error) {
+          showMessage(String(error), true);
+        }
       });
 
     panel.querySelector("#add-medium")
       ?.addEventListener("click", addMedium);
 
-    panel.querySelectorAll<HTMLTableRowElement>("tbody tr")
-      .forEach(row => {
-        const budgetInput = row.querySelector<HTMLInputElement>(".budget")!;
-        const spendInput = row.querySelector<HTMLInputElement>(".spend")!;
-        const remaining = row.querySelector(".remaining");
+    panel.querySelector("#toggle-month-lock")
+      ?.addEventListener("click", async () => {
+        const action = isLocked ? "بازکردن قفل" : "قفل‌کردن";
+
+        if (!confirm(`${action} بودجه این ماه را تأیید می‌کنید؟`)) {
+          return;
+        }
+
+        const button = panel.querySelector<HTMLButtonElement>(
+          "#toggle-month-lock"
+        );
+
+        if (button) button.disabled = true;
+
+        try {
+          if (isLocked) {
+            await request(
+              `/marketing/lock/${selectedYear}/${selectedMonth}`,
+              { method: "DELETE" }
+            );
+          } else {
+            await request(
+              `/marketing/lock/${selectedYear}/${selectedMonth}`,
+              { method: "PUT" }
+            );
+          }
+
+          showMessage(`عملیات ${action} با موفقیت انجام شد.`);
+          await loadMarketing();
+        } catch (error) {
+          showMessage(String(error), true);
+          if (button) button.disabled = false;
+        }
+      });
+
+    panel.querySelectorAll<HTMLTableRowElement>(
+      ".marketing-matrix tbody tr"
+    ).forEach(row => {
+      [1, 2, 3, 4].forEach(week => {
+        const budgetInput = row.querySelector<HTMLInputElement>(
+          `.budget[data-week="${week}"]`
+        );
+
+        const spendInput = row.querySelector<HTMLInputElement>(
+          `.spend[data-week="${week}"]`
+        );
+
+        const remaining = row.querySelector<HTMLElement>(
+          `.remaining[data-week="${week}"]`
+        );
+
+        if (!budgetInput || !spendInput) return;
 
         const updateRemaining = () => {
-          const value = Number(budgetInput.value) -
+          const value =
+            Number(budgetInput.value) -
             Number(spendInput.value);
 
-          if (remaining) remaining.textContent = money(value);
+          if (remaining) {
+            remaining.textContent = money(value);
+          }
         };
 
         budgetInput.addEventListener("input", updateRemaining);
         spendInput.addEventListener("input", updateRemaining);
-
-        row.querySelector(".save-budget")
-          ?.addEventListener("click", async () => {
-            try {
-              await request("/marketing/budget", {
-                method: "PUT",
-                body: JSON.stringify({
-                  year: selectedYear,
-                  month: selectedMonth,
-                  medium_id: Number(row.dataset.medium),
-                  week_number: Number(row.dataset.week),
-                  approved_budget: Number(budgetInput.value),
-                  actual_spend: Number(spendInput.value)
-                })
-              });
-
-              showMessage("بودجه تبلیغات ذخیره شد.");
-            } catch (error) {
-              showMessage(String(error), true);
-            }
-          });
       });
+    });
+
+    panel.querySelectorAll<HTMLButtonElement>(
+      ".save-budget"
+    ).forEach(button => {
+      button.addEventListener("click", async () => {
+        const row = button.closest<HTMLTableRowElement>("tr");
+        if (!row) return;
+
+        const week = Number(button.dataset.week);
+        const mediumId = Number(row.dataset.medium);
+
+        const budgetInput = row.querySelector<HTMLInputElement>(
+          `.budget[data-week="${week}"]`
+        );
+
+        const spendInput = row.querySelector<HTMLInputElement>(
+          `.spend[data-week="${week}"]`
+        );
+
+        if (!budgetInput || !spendInput) return;
+
+        const approvedBudget = Number(budgetInput.value);
+        const actualSpend = Number(spendInput.value);
+
+        if (
+          !Number.isFinite(approvedBudget) ||
+          !Number.isFinite(actualSpend) ||
+          approvedBudget < 0 ||
+          actualSpend < 0
+        ) {
+          showMessage("مقادیر بودجه و هزینه باید معتبر و غیرمنفی باشند.", true);
+          return;
+        }
+
+        try {
+          button.disabled = true;
+
+          if (canEditApprovedBudget) {
+            await request("/marketing/budget/approved", {
+              method: "PUT",
+              body: JSON.stringify({
+                year: selectedYear,
+                month: selectedMonth,
+                medium_id: mediumId,
+                week_number: week,
+                approved_budget: approvedBudget
+              })
+            });
+          }
+
+          await request("/marketing/budget/actual", {
+            method: "PUT",
+            body: JSON.stringify({
+              year: selectedYear,
+              month: selectedMonth,
+              medium_id: mediumId,
+              week_number: week,
+              actual_spend: actualSpend
+            })
+          });
+
+          showMessage(`اطلاعات هفته ${week} ذخیره شد.`);
+          await loadMarketing();
+
+        } catch (error) {
+          showMessage(String(error), true);
+          button.disabled = false;
+        }
+      });
+    });
 
   } catch (error) {
     showMessage(String(error), true);
   }
 }
+
 
 async function addMedium(): Promise<void> {
   const name = prompt("نام مدیای جدید:");
@@ -1230,5 +1490,16 @@ async function addMedium(): Promise<void> {
 
 // ---------------- Start ----------------
 
-renderLayout();
-loadAnnualPlan();
+initializeAuth();
+
+
+
+
+
+
+
+
+
+
+
+

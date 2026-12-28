@@ -1,4 +1,4 @@
-
+﻿
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.database import create_tables
-from app.api import annual_plan, cashflow, gateways, marketing
+from app.api import annual_plan, cashflow, gateways, marketing, auth
 
 
 @asynccontextmanager
@@ -52,6 +52,11 @@ app.include_router(
     prefix=settings.API_PREFIX,
 )
 
+app.include_router(
+    auth.router,
+    prefix=settings.API_PREFIX,
+)
+
 
 @app.get("/")
 def root():
@@ -65,3 +70,4 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "healthy"}
+
