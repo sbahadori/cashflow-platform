@@ -23,6 +23,8 @@ type Week = {
   week_number: number;
   start_date: string;
   end_date: string;
+  start_date_jalali: string;
+  end_date_jalali: string;
   forecast_sales: number;
   expected_cash_in: number;
   actual_cash_in: number;
@@ -343,19 +345,75 @@ async function saveAnnualPlan(): Promise<void> {
 
 // ---------------- Cash Flow ----------------
 
+
 async function loadCashflow(): Promise<void> {
   const panel = document.querySelector<HTMLDivElement>("#cashflow");
   if (!panel) return;
 
   try {
-    const data = await request<{ weeks: Week[] }>(
-      `/cashflow/${selectedYear}/${selectedMonth}`
+    const data = await request<{
+      year: number;
+      weeks: Week[];
+      carryover: {
+        expected_cash_in: number;
+      };
+    }>(`/cashflow/${selectedYear}`);
+
+    const totalForecastSales = data.weeks.reduce(
+      (sum, week) => sum + week.forecast_sales, 0
+    );
+
+    const totalExpectedCashIn = data.weeks.reduce(
+      (sum, week) => sum + week.expected_cash_in, 0
+    );
+
+    const totalActualCashIn = data.weeks.reduce(
+      (sum, week) => sum + week.actual_cash_in, 0
+    );
+
+    const totalVariance = data.weeks.reduce(
+      (sum, week) => sum + week.cash_in_variance, 0
     );
 
     panel.innerHTML = `
       <div class="section-heading">
-        <h2>Forecast و Cash Flow سیزده هفته‌ای</h2>
+        <h2>Cash Flow سالانه ${data.year}</h2>
+        <span class="hint">
+          ${data.weeks.length} هفته | شنبه تا جمعه
+        </span>
       </div>
+
+      <div class="summary-grid">
+        <div class="summary-card">
+          <span>Forecast فروش سال</span>
+          <strong>${money(totalForecastSales)}</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>Cash In پیش‌بینی‌شده</span>
+          <strong>${money(totalExpectedCashIn)}</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>Cash In واقعی</span>
+          <strong>${money(totalActualCashIn)}</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>Variance</span>
+          <strong>${money(totalVariance)}</strong>
+        </div>
+
+        <div class="summary-card">
+          <span>وصول خارج از افق سال</span>
+          <strong>${money(data.carryover.expected_cash_in)}</strong>
+        </div>
+      </div>
+
+      <p class="hint">
+        مقدار Actual را برای هر هفته وارد کنید و ذخیره را بزنید.
+        اختلاف برابر Actual منهای Expected Cash In است.
+      </p>
 
       <div class="table-wrap">
         <table>
@@ -367,21 +425,27 @@ async function loadCashflow(): Promise<void> {
               <th>Forecast فروش</th>
               <th>Cash In پیش‌بینی</th>
               <th>Cash In واقعی</th>
-              <th>اختلاف</th>
-              <th>ذخیره</th>
+              <th>Variance</th>
+              <th>عملیات</th>
             </tr>
           </thead>
+
           <tbody>
             ${data.weeks.map(week => `
-              <tr data-week="${week.week_number}">
+              <tr data-week-start="${week.start_date}">
                 <td>${week.week_number}</td>
-                <td>${week.start_date}</td>
-                <td>${week.end_date}</td>
+                <td>${week.start_date_jalali}</td>
+                <td>${week.end_date_jalali}</td>
                 <td>${money(week.forecast_sales)}</td>
                 <td>${money(week.expected_cash_in)}</td>
                 <td>
-                  <input class="actual" type="number" min="0"
-                    value="${week.actual_cash_in}" />
+                  <input
+                    class="actual"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value="${week.actual_cash_in}"
+                  />
                 </td>
                 <td>${money(week.cash_in_variance)}</td>
                 <td>
@@ -396,27 +460,41 @@ async function loadCashflow(): Promise<void> {
 
     panel.querySelectorAll<HTMLTableRowElement>("tbody tr")
       .forEach(row => {
-        row.querySelector(".save-actual")
-          ?.addEventListener("click", async () => {
-            const week = Number(row.dataset.week);
+        row.querySelector<HTMLButtonElement>(".save-actual")
+          ?.addEventListener("click", async event => {
+            const button = event.currentTarget as HTMLButtonElement;
+            const weekStartDate = row.dataset.weekStart;
             const actual = Number(
               row.querySelector<HTMLInputElement>(".actual")?.value || 0
             );
 
+            if (!weekStartDate || !Number.isFinite(actual) || actual < 0) {
+              showMessage("مقدار Actual یا تاریخ هفته معتبر نیست.", true);
+              return;
+            }
+
+            button.disabled = true;
+
             try {
-              await request("/cashflow/actual", {
+              await request("/cashflow/annual-actual", {
                 method: "PUT",
                 body: JSON.stringify({
                   year: selectedYear,
-                  month: selectedMonth,
-                  week_number: week,
+                  week_start_date: weekStartDate,
                   actual_amount: actual
                 })
               });
 
-              showMessage(`Cash In واقعی هفته ${week} ذخیره شد.`);
+              showMessage(
+                `Cash In واقعی هفته ${row.cells[0].textContent} ذخیره شد.`
+              );
+
+              await loadCashflow();
+
             } catch (error) {
               showMessage(String(error), true);
+            } finally {
+              button.disabled = false;
             }
           });
       });
@@ -425,6 +503,7 @@ async function loadCashflow(): Promise<void> {
     showMessage(String(error), true);
   }
 }
+
 
 // ---------------- Gateways ----------------
 

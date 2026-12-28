@@ -3,16 +3,33 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+
 from app.models import (
     AnnualPlan,
     MonthlyPlan,
     Gateway,
+    GatewayWeeklyShare,
     WeeklyActualCashIn,
+    AnnualWeeklyActualCashIn,
 )
-from app.schemas import ActualCashInInput
-from app.services.forecast_engine import build_13_week_forecast
-from app.services.cashflow_engine import calculate_cashflow
 
+from app.schemas import (
+    ActualCashInInput,
+    AnnualActualCashInInput,
+)
+
+from app.services.forecast_engine import (
+    build_13_week_forecast,
+    build_year_weekly_forecast,
+    gregorian_to_jalali,
+)
+
+from datetime import date
+
+from app.services.cashflow_engine import (
+    calculate_cashflow,
+    calculate_annual_cashflow,
+)
 
 router = APIRouter(prefix="/cashflow", tags=["Cash Flow"])
 
@@ -52,7 +69,7 @@ def get_cashflow_forecast(
     if not 1 <= month <= 12:
         raise HTTPException(400, "Month must be between 1 and 12")
 
-    plans = load_plans(db, year, year + 1)
+    plans = load_plans(db, year - 1, year + 1)
 
     forecast = build_13_week_forecast(
         year,
@@ -66,19 +83,43 @@ def get_cashflow_forecast(
         .all()
     )
 
+
     gateway_data = [
         {
+            "gateway_id": g.id,
             "name": g.name,
-            "share_percent": g.share_percent,
+            "share_percent": float(g.share_percent),
             "settlement_days": g.settlement_days,
-            "fee_percent": g.fee_percent,
+            "fee_percent": float(g.fee_percent),
         }
         for g in gateways
     ]
 
+
+    gateway_share_records = (
+        db.query(GatewayWeeklyShare)
+        .filter(
+            GatewayWeeklyShare.year >= year - 1,
+            GatewayWeeklyShare.year <= year + 1,
+        )
+        .all()
+    )
+
+    gateway_monthly_shares = {
+        (
+            record.year,
+            record.month,
+            record.week_number,
+            record.gateway_id,
+        ): float(record.share_percent)
+        for record in gateway_share_records
+    }
+
+
     cashflow = calculate_cashflow(
         forecast,
         gateway_data,
+        gateway_monthly_shares,
     )
 
     actuals = (
@@ -138,3 +179,161 @@ def save_actual_cash_in(
     db.commit()
 
     return {"message": "Actual Cash In saved"}
+
+
+@router.put("/annual-actual")
+def save_annual_actual_cash_in(
+    payload: AnnualActualCashInInput,
+    db: Session = Depends(get_db),
+):
+    if not 1300 <= payload.year <= 1600:
+        raise HTTPException(
+            400,
+            "Year must be between 1300 and 1600",
+        )
+
+    valid_weeks = build_year_weekly_forecast(
+        payload.year,
+        {},
+    )
+
+    valid_week_starts = {
+        date.fromisoformat(week["start_date"])
+        for week in valid_weeks
+    }
+
+    if payload.week_start_date not in valid_week_starts:
+        raise HTTPException(
+            400,
+            "Invalid week_start_date for the selected year",
+        )
+
+    item = (
+        db.query(AnnualWeeklyActualCashIn)
+        .filter(
+            AnnualWeeklyActualCashIn.plan_year == payload.year,
+            AnnualWeeklyActualCashIn.week_start_date
+            == payload.week_start_date,
+        )
+        .first()
+    )
+
+    if not item:
+        item = AnnualWeeklyActualCashIn(
+            plan_year=payload.year,
+            week_start_date=payload.week_start_date,
+        )
+        db.add(item)
+
+    item.actual_amount = payload.actual_amount
+
+    db.commit()
+
+    return {
+        "message": "Annual Actual Cash In saved",
+        "year": payload.year,
+        "week_start_date": payload.week_start_date,
+        "actual_amount": float(item.actual_amount),
+    }
+
+
+@router.get("/{year}")
+def get_annual_cashflow_forecast(
+    year: int,
+    db: Session = Depends(get_db),
+):
+    if not 1300 <= year <= 1600:
+        raise HTTPException(
+            400,
+            "Year must be between 1300 and 1600",
+        )
+
+    plans = load_plans(
+        db,
+        year - 1,
+        year + 1,
+    )
+
+    forecast = build_year_weekly_forecast(
+        year,
+        plans,
+    )
+
+    gateways = (
+        db.query(Gateway)
+        .filter(Gateway.active == True)
+        .all()
+    )
+
+    gateway_data = [
+        {
+            "gateway_id": g.id,
+            "name": g.name,
+            "share_percent": float(g.share_percent),
+            "settlement_days": g.settlement_days,
+            "fee_percent": float(g.fee_percent),
+        }
+        for g in gateways
+    ]
+
+    gateway_share_records = (
+        db.query(GatewayWeeklyShare)
+        .filter(
+            GatewayWeeklyShare.year >= year - 1,
+            GatewayWeeklyShare.year <= year + 1,
+        )
+        .all()
+    )
+
+    gateway_monthly_shares = {
+        (
+            record.year,
+            record.month,
+            record.week_number,
+            record.gateway_id,
+        ): float(record.share_percent)
+        for record in gateway_share_records
+    }
+
+
+    annual = calculate_annual_cashflow(
+        forecast,
+        gateway_data,
+        gateway_monthly_shares,
+        plans,
+    )
+
+    actuals = (
+        db.query(AnnualWeeklyActualCashIn)
+        .filter(
+            AnnualWeeklyActualCashIn.plan_year == year,
+        )
+        .all()
+    )
+
+    actual_map = {
+        row.week_start_date: float(row.actual_amount)
+        for row in actuals
+    }
+
+
+    for row in annual["weeks"]:
+        week_start = date.fromisoformat(
+            row["start_date"]
+        )
+
+        row["actual_cash_in"] = actual_map.get(
+            week_start,
+            0.0,
+        )
+
+        row["cash_in_variance"] = (
+            row["actual_cash_in"]
+            - row["expected_cash_in"]
+        )
+
+    return {
+        "year": year,
+        "weeks": annual["weeks"],
+        "carryover": annual["carryover"],
+    }
