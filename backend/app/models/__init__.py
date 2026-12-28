@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import date, datetime
 from sqlalchemy import (
     Boolean,
     Date,
@@ -19,17 +19,19 @@ from app.core.database import Base
 class AnnualPlan(Base):
     __tablename__ = "annual_plans"
     __table_args__ = (
-        UniqueConstraint("year", name="uq_annual_plan_year"),
+        UniqueConstraint("year", name="annual_plans_year_key"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    year: Mapped[int] = mapped_column(Integer, index=True)
+    year: Mapped[int] = mapped_column(Integer)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, default=datetime.utcnow
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
     )
 
     months = relationship(
@@ -44,7 +46,7 @@ class MonthlyPlan(Base):
     __table_args__ = (
         UniqueConstraint(
             "annual_plan_id", "month",
-            name="uq_monthly_plan"
+            name="monthly_plans_annual_plan_id_month_key"
         ),
     )
 
@@ -52,7 +54,6 @@ class MonthlyPlan(Base):
 
     annual_plan_id: Mapped[int] = mapped_column(
         ForeignKey("annual_plans.id", ondelete="CASCADE"),
-        index=True,
     )
 
     month: Mapped[int] = mapped_column(Integer)
@@ -61,7 +62,6 @@ class MonthlyPlan(Base):
         Float, default=100
     )
 
-    # سهم هفته‌ها به صورت JSON در دیتابیس
     weekly_shares: Mapped[str] = mapped_column(
         String(100), default="30,25,20,25"
     )
@@ -82,19 +82,70 @@ class Gateway(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+
+class GatewayWeeklyShare(Base):
+    __tablename__ = "gateway_weekly_shares"
+    __table_args__ = (
+        UniqueConstraint(
+            "year",
+            "month",
+            "week_number",
+            "gateway_id",
+            name="uq_gateway_weekly_share",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    year: Mapped[int] = mapped_column(Integer, index=True)
+    month: Mapped[int] = mapped_column(Integer)
+    week_number: Mapped[int] = mapped_column(Integer)
+
+    gateway_id: Mapped[int] = mapped_column(
+        ForeignKey("gateways.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    share_percent: Mapped[float] = mapped_column(
+        Numeric(5, 2),
+        default=0,
+    )
+
+    gateway = relationship("Gateway")
+
+
 class WeeklyActualCashIn(Base):
     __tablename__ = "weekly_actual_cashins"
     __table_args__ = (
         UniqueConstraint(
             "plan_year", "plan_month", "week_number",
-            name="uq_weekly_actual_cash_in"
+            name="weekly_actual_cashins_plan_year_plan_month_week_number_key"
         ),
     )
-
     id: Mapped[int] = mapped_column(primary_key=True)
     plan_year: Mapped[int] = mapped_column(Integer)
     plan_month: Mapped[int] = mapped_column(Integer)
     week_number: Mapped[int] = mapped_column(Integer)
+
+    actual_amount: Mapped[float] = mapped_column(
+        Numeric(20, 2), default=0
+    )
+
+class AnnualWeeklyActualCashIn(Base):
+    __tablename__ = "annual_weekly_actual_cashins"
+    __table_args__ = (
+        UniqueConstraint(
+            "plan_year",
+            "week_start_date",
+            name="uq_annual_weekly_actual_cashin",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    plan_year: Mapped[int] = mapped_column(Integer)
+
+    week_start_date: Mapped[date] = mapped_column(Date)
 
     actual_amount: Mapped[float] = mapped_column(
         Numeric(20, 2), default=0
@@ -114,13 +165,13 @@ class MarketingWeeklyBudget(Base):
     __table_args__ = (
         UniqueConstraint(
             "year", "month", "medium_id", "week_number",
-            name="uq_marketing_budget"
+            name="marketing_weekly_budgets_year_month_medium_id_week_number_key"
         ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    year: Mapped[int] = mapped_column(Integer, index=True)
+    year: Mapped[int] = mapped_column(Integer)
     month: Mapped[int] = mapped_column(Integer)
 
     medium_id: Mapped[int] = mapped_column(

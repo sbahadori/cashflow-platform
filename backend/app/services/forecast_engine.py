@@ -29,9 +29,15 @@ def jalali_to_gregorian(year: int, month: int, day: int) -> date:
     return jdatetime.date(year, month, day).togregorian()
 
 
+def format_jalali(value: date) -> str:
+    jalali = gregorian_to_jalali(value)
+    return f"{jalali.year:04d}/{jalali.month:02d}/{jalali.day:02d}"
+
+
 def jalali_month_days(year: int, month: int) -> int:
     if month <= 6:
         return 31
+
     if month <= 11:
         return 30
 
@@ -66,10 +72,7 @@ def get_month_plan(
     }
 
 
-def daily_forecast(
-    current_date: date,
-    plans: Dict[Tuple[int, int], dict],
-) -> float:
+def daily_forecast(current_date, plans):
     jalali = gregorian_to_jalali(current_date)
 
     plan = get_month_plan(
@@ -83,20 +86,63 @@ def daily_forecast(
         plan["achievement_rate"],
     )
 
-    week_index = min((jalali.day - 1) // 7, 3)
-    share = plan["weekly_shares"][week_index] / 100.0
+    shares = plan["weekly_shares"]
 
-    month_days = jalali_month_days(
+    # First Saturday of the calendar week containing day 1
+    first_day = jalali_to_gregorian(
         jalali.year,
         jalali.month,
+        1,
     )
 
-    week_start = week_index * 7 + 1
-    week_end = min(week_start + 6, month_days)
-    days_in_week = week_end - week_start + 1
+    days_since_saturday = (first_day.weekday() - 5) % 7
 
-    return monthly_total * share / days_in_week
+    first_week_start = first_day - timedelta(
+        days=days_since_saturday
+    )
 
+    # Calendar week number of the current date
+    week_index = (
+        (current_date - first_week_start).days // 7
+    )
+
+    month_end = jalali_to_gregorian(
+        jalali.year,
+        jalali.month,
+        jalali_month_days(jalali.year, jalali.month),
+    )
+
+    if week_index < 3:
+        bucket_start = first_week_start + timedelta(
+            days=week_index * 7
+        )
+
+        bucket_end = min(
+            bucket_start + timedelta(days=6),
+            month_end,
+        )
+
+        bucket_start = max(bucket_start, first_day)
+
+        share = shares[week_index]
+
+    else:
+        # Week 4 share includes all remaining days of the month
+        bucket_start = first_week_start + timedelta(days=21)
+        bucket_end = month_end
+
+        share = shares[3]
+
+    days_in_bucket = (
+        bucket_end - bucket_start
+    ).days + 1
+
+    return (
+        monthly_total
+        * share
+        / 100
+        / days_in_bucket
+    )
 
 def build_13_week_forecast(
     jalali_year: int,
@@ -104,10 +150,23 @@ def build_13_week_forecast(
     plans: Dict[Tuple[int, int], dict],
 ) -> List[dict]:
 
-    start_date = jalali_to_gregorian(
+    if not 1 <= jalali_month <= 12:
+        raise ValueError("Jalali month must be between 1 and 12.")
+
+    first_day_of_month = jalali_to_gregorian(
         jalali_year,
         jalali_month,
         1,
+    )
+
+    # Python weekday: Monday=0 ... Saturday=5 ... Sunday=6.
+    # Move backward to the Saturday of the week containing day 1.
+    days_since_saturday = (
+        first_day_of_month.weekday() - 5
+    ) % 7
+
+    start_date = first_day_of_month - timedelta(
+        days=days_since_saturday
     )
 
     result = []
@@ -123,16 +182,19 @@ def build_13_week_forecast(
         weekly_total = 0.0
 
         for day_offset in range(7):
-            current_day = week_start + timedelta(days=day_offset)
+            current_day = week_start + timedelta(
+                days=day_offset
+            )
 
-            amount = daily_forecast(
-                current_day,
-                plans,
+            amount = round(
+                daily_forecast(current_day, plans),
+                2,
             )
 
             daily_sales.append({
                 "date": current_day.isoformat(),
-                "amount": round(amount, 2),
+                "jalali_date": format_jalali(current_day),
+                "amount": amount,
             })
 
             weekly_total += amount
@@ -141,8 +203,95 @@ def build_13_week_forecast(
             "week_number": week_number,
             "start_date": week_start.isoformat(),
             "end_date": week_end.isoformat(),
+            "start_date_jalali": format_jalali(week_start),
+            "end_date_jalali": format_jalali(week_end),
             "forecast_sales": round(weekly_total, 2),
             "daily_sales": daily_sales,
         })
 
     return result
+
+
+def build_year_weekly_forecast(jalali_year, plans):
+    """
+    Build weekly sales forecast for the full Jalali year.
+
+    Weeks start on Saturday and end on Friday.
+    Includes the complete weeks containing the first
+    and last days of the Jalali year.
+    """
+    first_day_of_year = jalali_to_gregorian(
+        jalali_year, 1, 1
+    )
+
+    last_day_of_year = jalali_to_gregorian(
+        jalali_year,
+        12,
+        jalali_month_days(jalali_year, 12),
+    )
+
+    days_since_saturday = (
+        first_day_of_year.weekday() - 5
+    ) % 7
+
+    first_week_start = (
+        first_day_of_year
+        - timedelta(days=days_since_saturday)
+    )
+
+    days_from_saturday = (
+        last_day_of_year.weekday() - 5
+    ) % 7
+
+    last_week_start = (
+        last_day_of_year
+        - timedelta(days=days_from_saturday)
+    )
+
+    total_weeks = (
+        (last_week_start - first_week_start).days // 7
+    ) + 1
+
+    result = []
+
+    for week_number in range(1, total_weeks + 1):
+        week_start = (
+            first_week_start
+            + timedelta(days=(week_number - 1) * 7)
+        )
+
+        week_end = week_start + timedelta(days=6)
+
+        daily_sales = []
+        weekly_total = 0.0
+
+        for day_offset in range(7):
+            current_day = week_start + timedelta(
+                days=day_offset
+            )
+
+            amount = round(
+                daily_forecast(current_day, plans), 2
+            )
+
+            daily_sales.append({
+                "date": current_day.isoformat(),
+                "jalali_date": format_jalali(current_day),
+                "amount": amount,
+            })
+
+            weekly_total += amount
+
+        result.append({
+            "week_number": week_number,
+            "start_date": week_start.isoformat(),
+            "end_date": week_end.isoformat(),
+            "start_date_jalali": format_jalali(week_start),
+            "end_date_jalali": format_jalali(week_end),
+            "forecast_sales": round(weekly_total, 2),
+            "daily_sales": daily_sales,
+        })
+
+    return result
+
+

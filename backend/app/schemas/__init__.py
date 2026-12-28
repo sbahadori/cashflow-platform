@@ -1,4 +1,4 @@
-
+from datetime import date
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, List
 
@@ -36,12 +36,31 @@ class GatewayOutput(GatewayInput):
     model_config = ConfigDict(from_attributes=True)
 
 
+class GatewayWeeklyShareItem(BaseModel):
+    gateway_id: int = Field(gt=0)
+    weekly_shares: List[float] = Field(
+        min_length=4,
+        max_length=4,
+    )
+
+
+class GatewayMonthlySharesInput(BaseModel):
+    year: int = Field(ge=1300, le=1600)
+    month: int = Field(ge=1, le=12)
+    gateways: List[GatewayWeeklyShareItem]
+
+
 class ActualCashInInput(BaseModel):
     year: int
     month: int = Field(ge=1, le=12)
     week_number: int = Field(ge=1, le=13)
     actual_amount: float = Field(ge=0)
 
+
+class AnnualActualCashInInput(BaseModel):
+    year: int = Field(ge=1300, le=1600)
+    week_start_date: date
+    actual_amount: float = Field(ge=0)
 
 class MarketingMediumInput(BaseModel):
     name: str
