@@ -1,4 +1,4 @@
-
+﻿
 from datetime import date, datetime
 from sqlalchemy import (
     Boolean,
@@ -336,6 +336,28 @@ class MarketingMonthLock(Base):
         DateTime, nullable=True
     )
 
+
+class AnnualTargetLock(Base):
+    __tablename__ = "annual_target_locks"
+    __table_args__ = (
+        UniqueConstraint("year", "month", name="uq_annual_target_lock"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    year: Mapped[int] = mapped_column(Integer)
+    month: Mapped[int] = mapped_column(Integer)
+    is_locked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    locked_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    unlocked_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    unlocked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
 class MarketingAuditLog(Base):
     __tablename__ = "marketing_audit_logs"
 
@@ -382,4 +404,38 @@ class MarketingAuditLog(Base):
     )
 
     user = relationship("User")
+    medium = relationship("MarketingMedium")
+
+
+class MarketingMediumExclusion(Base):
+    __tablename__ = "marketing_medium_exclusions"
+    __table_args__ = (
+        UniqueConstraint(
+            "year",
+            "month",
+            "medium_id",
+            name="uq_marketing_medium_exclusion",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    year: Mapped[int] = mapped_column(Integer)
+    month: Mapped[int] = mapped_column(Integer)
+
+    medium_id: Mapped[int] = mapped_column(
+        ForeignKey("marketing_media.id", ondelete="CASCADE")
+    )
+
+    excluded_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    excluded_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+        default=datetime.utcnow,
+    )
+
     medium = relationship("MarketingMedium")

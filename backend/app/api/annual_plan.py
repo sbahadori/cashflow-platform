@@ -1,9 +1,12 @@
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import AnnualPlan, MonthlyPlan
+from app.models import AnnualPlan, MonthlyPlan, AnnualTargetLock, User
+from app.api.auth import get_current_user, get_admin_user
 from app.schemas import AnnualPlanInput
 
 
@@ -17,7 +20,11 @@ def parse_shares(value: str):
 
 
 @router.get("/{year}")
-def get_annual_plan(year: int, db: Session = Depends(get_db)):
+def get_annual_plan(
+    year: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     plan = (
         db.query(AnnualPlan)
         .filter(AnnualPlan.year == year)
@@ -33,6 +40,10 @@ def get_annual_plan(year: int, db: Session = Depends(get_db)):
     months = []
 
     for item in plan.months:
+        lock = db.query(AnnualTargetLock).filter(
+            AnnualTargetLock.year == year,
+            AnnualTargetLock.month == item.month,
+        ).first()
         forecast = (
             float(item.target)
             * float(item.achievement_rate)
@@ -41,6 +52,7 @@ def get_annual_plan(year: int, db: Session = Depends(get_db)):
 
         months.append({
             "month": item.month,
+            "is_locked": lock.is_locked if lock else False,
             "target": float(item.target),
             "achievement_rate": item.achievement_rate,
             "forecast": forecast,
@@ -59,6 +71,7 @@ def save_annual_plan(
     year: int,
     payload: AnnualPlanInput,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     if payload.year != year:
         raise HTTPException(
@@ -102,6 +115,24 @@ def save_annual_plan(
             .first()
         )
 
+        lock = db.query(AnnualTargetLock).filter(
+            AnnualTargetLock.year == year,
+            AnnualTargetLock.month == month_data.month,
+        ).first()
+
+        current_target = float(monthly.target) if monthly else 0.0
+
+        if (
+            lock
+            and lock.is_locked
+            and user.role != "admin"
+            and float(month_data.target) != current_target
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Sales target for month {month_data.month} is locked. Admin access required.",
+            )
+
         if not monthly:
             monthly = MonthlyPlan(
                 annual_plan_id=plan.id,
@@ -128,6 +159,7 @@ def delete_month_plan(
     year: int,
     month: int,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     plan = (
         db.query(AnnualPlan)
@@ -150,7 +182,108 @@ def delete_month_plan(
     if not monthly:
         raise HTTPException(404, "Monthly plan not found")
 
+    lock = db.query(AnnualTargetLock).filter(
+        AnnualTargetLock.year == year,
+        AnnualTargetLock.month == month,
+    ).first()
+
+    if lock and lock.is_locked and user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="This sales target is locked. Admin access required to delete it.",
+        )
+
     db.delete(monthly)
     db.commit()
 
     return {"message": "Monthly plan deleted"}
+
+
+def validate_month(month: int):
+    if month < 1 or month > 12:
+        raise HTTPException(status_code=400, detail="Invalid month")
+
+
+@router.get("/lock/{year}/{month}")
+def get_target_lock(
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    validate_month(month)
+
+    lock = db.query(AnnualTargetLock).filter(
+        AnnualTargetLock.year == year,
+        AnnualTargetLock.month == month,
+    ).first()
+
+    return {
+        "year": year,
+        "month": month,
+        "is_locked": lock.is_locked if lock else False,
+        "locked_by": lock.locked_by if lock else None,
+        "locked_at": lock.locked_at if lock else None,
+        "unlocked_by": lock.unlocked_by if lock else None,
+        "unlocked_at": lock.unlocked_at if lock else None,
+    }
+
+
+@router.put("/lock/{year}/{month}")
+def lock_target(
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_admin_user),
+):
+    validate_month(month)
+
+    lock = db.query(AnnualTargetLock).filter(
+        AnnualTargetLock.year == year,
+        AnnualTargetLock.month == month,
+    ).first()
+
+    if not lock:
+        lock = AnnualTargetLock(year=year, month=month)
+        db.add(lock)
+
+    lock.is_locked = True
+    lock.locked_by = admin.id
+    lock.locked_at = datetime.utcnow()
+
+    db.commit()
+    db.refresh(lock)
+
+    return {
+        "year": year,
+        "month": month,
+        "is_locked": True,
+        "locked_by": lock.locked_by,
+        "locked_at": lock.locked_at,
+    }
+
+
+@router.delete("/lock/{year}/{month}")
+def unlock_target(
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_admin_user),
+):
+    validate_month(month)
+
+    lock = db.query(AnnualTargetLock).filter(
+        AnnualTargetLock.year == year,
+        AnnualTargetLock.month == month,
+    ).first()
+
+    if not lock:
+        raise HTTPException(status_code=404, detail="Target lock not found")
+
+    lock.is_locked = False
+    lock.unlocked_by = admin.id
+    lock.unlocked_at = datetime.utcnow()
+
+    db.commit()
+
+    return {"year": year, "month": month, "is_locked": False}

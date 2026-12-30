@@ -1,5 +1,6 @@
-﻿
+
 /// <reference types="vite/client" />
+import "@fortawesome/fontawesome-free/css/all.min.css";
 import "./style.css";
 const API = "/api";
 
@@ -9,6 +10,7 @@ type MonthlyPlan = {
   achievement_rate: number;
   forecast?: number;
   weekly_shares: number[];
+  is_locked?: boolean;
 };
 
 type Gateway = {
@@ -108,14 +110,14 @@ function renderLogin(): void {
     <div class="auth-screen">
       <form id="login-form" class="auth-card">
         <h2>ورود به سامانه</h2>
-        <p>Cash Flow Management Platform</p>
+        <p>سامانه مدیریت جریان نقدی</p>
 
         <label for="login-username">نام کاربری</label>
-        <input id="login-username" name="username"
+        <input class="form-control" id="login-username" name="username"
                type="text" required autocomplete="username" />
 
         <label for="login-password">رمز عبور</label>
-        <input id="login-password" name="password"
+        <input class="form-control" id="login-password" name="password"
                type="password" required autocomplete="current-password" />
 
         <button type="submit">ورود</button>
@@ -186,51 +188,113 @@ function numberInput(
   min = 0,
   step = 1
 ): string {
-  return `<input type="number" min="${min}" step="${step}" value="${value}" />`;
+  return `<input class="form-control" type="number" min="${min}" step="${step}" value="${value}" />`;
 }
 
 function renderLayout(): void {
   const app = document.querySelector<HTMLDivElement>("#app");
-
   if (!app) return;
 
   app.innerHTML = `
-    <header class="topbar">
-      <div>
-        <h1>مدیریت جریان نقدی</h1>
-        <p>Cash Flow Management Platform</p>
-      </div>
-      <div class="period">
-        <label>سال شمسی</label>
-        <input id="year" type="number" value="${selectedYear}" />
-        <label>ماه</label>
-        <select id="month">
-          ${monthNames.map((name, index) =>
-            `<option value="${index + 1}"
-              ${index + 1 === selectedMonth ? "selected" : ""}>
-              ${name}
-            </option>`
-          ).join("")}
-        </select>
-      </div>
-      <div class="auth-user">
-        <span>${currentUser?.username ?? ""} (${currentUser?.role === "admin" ? "مدیر" : "کاربر"})</span>
-        <button id="logout-button" class="secondary" type="button">خروج</button>
-      </div>    </header>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-icon">ج</div>
+          <div class="brand-text">
+            <strong>مدیریت مالی</strong>
+            <small>سامانه جریان نقدی</small>
+          </div>
+        </div>
 
-    <nav class="tabs">
-      <button data-tab="annual" class="active">برنامه سالانه</button>
-      <button data-tab="cashflow">Cash Flow</button>
-      <button data-tab="gateways">Gatewayها</button>
-      <button data-tab="marketing">بودجه تبلیغات</button>
-    </nav>
+        <div class="sidebar-section-title">منوی اصلی</div>
 
-    <main>
-      <section id="annual" class="panel"></section>
-      <section id="cashflow" class="panel hidden"></section>
-      <section id="gateways" class="panel hidden"></section>
-      <section id="marketing" class="panel hidden"></section>
-    </main>
+        <nav class="sidebar-nav">
+          <button data-tab="annual" class="sidebar-link active" title="برنامه سالانه">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+            </svg>
+            <span>برنامه سالانه</span>
+          </button>
+
+          <button data-tab="cashflow" class="sidebar-link" title="جریان نقدی">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 17l6-6 4 4 8-9"/>
+              <path d="M15 6h6v6"/>
+            </svg>
+            <span>جریان نقدی</span>
+          </button>
+
+          <button data-tab="gateways" class="sidebar-link" title="درگاه‌های پرداخت">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2.5" y="5" width="19" height="14" rx="2"/>
+              <path d="M3 10h18M7 15h4"/>
+            </svg>
+            <span>درگاه‌های پرداخت</span>
+          </button>
+
+          <button data-tab="marketing" class="sidebar-link" title="بودجه تبلیغات">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 10v4h4l10 5V5L7 10H3z"/>
+              <path d="M7 14l2 6h4l-3-5M20 9l2-2M20 15l2 2"/>
+            </svg>
+            <span>بودجه تبلیغات</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="sidebar-user">
+            <div class="user-avatar">
+              ${(currentUser?.username ?? "U").slice(0, 1).toUpperCase()}
+            </div>
+            <div class="user-details">
+              <strong>${currentUser?.username ?? ""}</strong>
+              <small>${currentUser?.role === "admin" ? "مدیر سیستم" : "کاربر"}</small>
+            </div>
+          </div>
+
+          <button id="logout-button" class="sidebar-logout" type="button" title="خروج از حساب">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 17l5-5-5-5M15 12H3"/>
+              <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>
+            </svg>
+            <span>خروج از حساب</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <div class="page-heading">
+            <h1>مدیریت جریان نقدی</h1>
+            <p>سامانه مدیریت جریان نقدی</p>
+          </div>
+
+          <div class="period">
+            <label for="year">سال شمسی</label>
+            <input class="form-control" id="year" type="number" value="${selectedYear}" />
+            <label for="month">ماه</label>
+            <select class="form-control" id="month">
+              ${monthNames.map((name, index) =>
+                `<option value="${index + 1}"
+                  ${index + 1 === selectedMonth ? "selected" : ""}>
+                  ${name}
+                </option>`
+              ).join("")}
+            </select>
+          </div>
+        </header>
+
+        <main class="workspace-content">
+          <section id="annual" class="panel"></section>
+          <section id="cashflow" class="panel hidden"></section>
+          <section id="gateways" class="panel hidden"></section>
+          <section id="marketing" class="panel hidden"></section>
+        </main>
+      </div>
+    </div>
 
     <div id="message" class="message"></div>
   `;
@@ -245,6 +309,7 @@ function renderLayout(): void {
         showMessage(String(error), true);
       }
     });
+
   document.querySelectorAll<HTMLButtonElement>("[data-tab]")
     .forEach(button => {
       button.addEventListener("click", () => {
@@ -325,15 +390,16 @@ async function loadAnnualPlan(): Promise<void> {
       data.months.map(item => [item.month, item])
     );
 
+    const isAdmin = currentUser?.role === "admin";
+
     panel.innerHTML = `
       <div class="section-heading">
         <h2>برنامه سالانه فروش</h2>
-        <button id="save-annual">ذخیره برنامه</button>
       </div>
 
       <p class="hint">
-        سهم پیش‌فرض ماه‌ها ۳۰٪، ۲۵٪، ۲۰٪ و ۲۵٪ است.
-        می‌توانید سهم هر ماه را جداگانه تغییر دهید.
+        برای ویرایش اطلاعات هر ماه، آیکون ویرایش همان ردیف را انتخاب کنید.
+        مجموع سهم چهار هفته باید ۱۰۰٪ باشد.
       </p>
 
       <div class="table-wrap">
@@ -341,19 +407,23 @@ async function loadAnnualPlan(): Promise<void> {
           <thead>
             <tr>
               <th>ماه</th>
-              <th>Target</th>
+              <th>وضعیت تارگت</th>
+              <th>هدف فروش</th>
               <th>درصد تحقق پیش‌بینی</th>
-              <th>Forecast</th>
+              <th>پیش‌بینی</th>
               <th>هفته اول</th>
               <th>هفته دوم</th>
               <th>هفته سوم</th>
               <th>هفته چهارم</th>
+              <th>عملیات</th>
             </tr>
           </thead>
           <tbody>
             ${monthNames.map((name, index) => {
               const month = index + 1;
               const item = map.get(month);
+              const isLocked = item?.is_locked ?? false;
+              const canEditTarget = isAdmin || !isLocked;
 
               const target = item?.target ?? 0;
               const achievement = item?.achievement_rate ?? 100;
@@ -363,18 +433,60 @@ async function loadAnnualPlan(): Promise<void> {
               return `
                 <tr data-month="${month}">
                   <td>${name}</td>
-                  <td><input class="target" type="number"
-                    min="0" value="${target}" /></td>
-                  <td><input class="achievement" type="number"
-                    min="0" max="200" value="${achievement}" /></td>
+                  <td>
+                    ${isAdmin
+                      ? `<button
+                          type="button"
+                          class="icon-button small lock-toggle toggle-target-lock ${isLocked ? "locked" : "unlocked"}"
+                          data-month="${month}"
+                          data-locked="${isLocked}"
+                          title="${isLocked ? "تارگت قفل‌شده" : "قفل‌کردن تارگت"}"
+                          aria-label="${isLocked ? "تارگت قفل‌شده" : "قفل‌کردن تارگت"}">
+                          <i class="fa-solid ${isLocked ? "fa-lock" : "fa-lock-open"}" aria-hidden="true"></i>
+                        </button>`
+                      : (isLocked ? "قفل‌شده" : "باز")}
+                  </td>
+                  <td>
+                    <span class="display-value target-display">${money(target)}</span>
+                    <input class="target edit-input form-control" type="number"
+                      min="0" value="${target}"
+                      ${canEditTarget ? "" : "disabled"}
+                      hidden />
+                  </td>
+                  <td>
+                    <span class="display-value achievement-display">${achievement}%</span>
+                    <input class="achievement edit-input form-control" type="number"
+                      min="0" max="200" value="${achievement}" hidden />
+                  </td>
                   <td class="forecast">${money(forecast)}</td>
                   ${shares.map((share, i) => `
                     <td>
-                      <input class="share" data-index="${i}"
+                      <span class="display-value share-display">${share}%</span>
+                      <input class="share edit-input form-control" data-index="${i}"
                         type="number" min="0" max="100"
-                        value="${share}" />
+                        value="${share}" hidden />
                     </td>
                   `).join("")}
+                  <td class="row-actions">
+                    <button type="button"
+                      class="icon-button primary small edit-month"
+                      title="ویرایش ماه ${name}"
+                      aria-label="ویرایش ماه ${name}">
+                      <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                      class="icon-button success small save-month"
+                      title="ذخیره"
+                      aria-label="ذخیره" hidden>
+                      <i class="fa-solid fa-check" aria-hidden="true"></i>
+                    </button>
+                    <button type="button"
+                      class="icon-button small cancel-month"
+                      title="انصراف"
+                      aria-label="انصراف" hidden>
+                      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
+                  </td>
                 </tr>
               `;
             }).join("")}
@@ -400,72 +512,170 @@ async function loadAnnualPlan(): Promise<void> {
           }
         };
 
+        const setEditMode = (editing: boolean) => {
+          row.querySelectorAll<HTMLElement>(".display-value")
+            .forEach(element => {
+              element.hidden = editing;
+            });
+
+          row.querySelectorAll<HTMLInputElement>(".edit-input")
+            .forEach(input => {
+              input.hidden = !editing;
+            });
+
+          const editButton = row.querySelector<HTMLButtonElement>(".edit-month");
+          const saveButton = row.querySelector<HTMLButtonElement>(".save-month");
+          const cancelButton = row.querySelector<HTMLButtonElement>(".cancel-month");
+
+          if (editButton) editButton.hidden = editing;
+          if (saveButton) saveButton.hidden = !editing;
+          if (cancelButton) cancelButton.hidden = !editing;
+        };
+
         row.querySelector(".target")
           ?.addEventListener("input", updateForecast);
 
         row.querySelector(".achievement")
           ?.addEventListener("input", updateForecast);
+
+        row.querySelector<HTMLButtonElement>(".edit-month")
+          ?.addEventListener("click", () => {
+            row.dataset.original = JSON.stringify({
+              target: row.querySelector<HTMLInputElement>(".target")?.value,
+              achievement: row.querySelector<HTMLInputElement>(".achievement")?.value,
+              shares: Array.from(
+                row.querySelectorAll<HTMLInputElement>(".share")
+              ).map(input => input.value)
+            });
+
+            setEditMode(true);
+          });
+
+        row.querySelector<HTMLButtonElement>(".cancel-month")
+          ?.addEventListener("click", () => {
+            const original = JSON.parse(row.dataset.original || "{}");
+
+            const targetInput = row.querySelector<HTMLInputElement>(".target");
+            const achievementInput = row.querySelector<HTMLInputElement>(".achievement");
+
+            if (targetInput) targetInput.value = original.target ?? "0";
+            if (achievementInput) achievementInput.value = original.achievement ?? "100";
+
+            row.querySelectorAll<HTMLInputElement>(".share")
+              .forEach((input, index) => {
+                input.value = original.shares?.[index] ?? "0";
+              });
+
+            updateForecast();
+            setEditMode(false);
+          });
+
+        row.querySelector<HTMLButtonElement>(".save-month")
+          ?.addEventListener("click", async () => {
+            await saveAnnualPlan(row);
+          });
       });
 
-    document.querySelector("#save-annual")
-      ?.addEventListener("click", saveAnnualPlan);
+    panel.querySelectorAll<HTMLButtonElement>(".toggle-target-lock")
+      .forEach(button => {
+        button.addEventListener("click", async () => {
+          const month = Number(button.dataset.month);
+          const isLocked = button.dataset.locked === "true";
+          const action = isLocked ? "بازکردن قفل" : "قفل کردن";
+
+          if (!confirm(`${action} تارگت ماه ${month}?`)) return;
+
+          button.disabled = true;
+          try {
+            await request(
+              `/annual-plan/lock/${selectedYear}/${month}`,
+              { method: isLocked ? "DELETE" : "PUT" }
+            );
+            await loadAnnualPlan();
+            showMessage(`وضعیت قفل تارگت ماه ${month} تغییر کرد.`);
+          } catch (error) {
+            showMessage(String(error), true);
+            button.disabled = false;
+          }
+        });
+      });
 
   } catch (error) {
     showMessage(String(error), true);
   }
 }
 
-async function saveAnnualPlan(): Promise<void> {
-  const rows = document.querySelectorAll<HTMLTableRowElement>(
-    "#annual tbody tr"
-  );
+async function saveAnnualPlan(
+  row: HTMLTableRowElement
+): Promise<void> {
+  const month = Number(row.dataset.month);
 
-  const months: MonthlyPlan[] = [];
+  const targetInput = row.querySelector<HTMLInputElement>(".target");
+  const achievementInput = row.querySelector<HTMLInputElement>(".achievement");
+  const saveButton = row.querySelector<HTMLButtonElement>(".save-month");
 
-  rows.forEach(row => {
-    const month = Number(row.dataset.month);
+  if (!targetInput || !achievementInput || !saveButton) {
+    showMessage("اطلاعات ماه برای ذخیره کامل نیست.", true);
+    return;
+  }
 
-    const target = Number(
-      row.querySelector<HTMLInputElement>(".target")?.value || 0
+  const target = Number(targetInput.value);
+  const achievement = Number(achievementInput.value);
+
+  const shares = Array.from(
+    row.querySelectorAll<HTMLInputElement>(".share")
+  ).map(input => Number(input.value));
+
+  if (!Number.isFinite(target) || target < 0) {
+    showMessage("هدف فروش باید عددی معتبر و غیرمنفی باشد.", true);
+    return;
+  }
+
+  if (
+    !Number.isFinite(achievement) ||
+    achievement < 0 ||
+    achievement > 200
+  ) {
+    showMessage("درصد تحقق باید بین صفر تا ۲۰۰ باشد.", true);
+    return;
+  }
+
+  if (
+    shares.length !== 4 ||
+    shares.some(value =>
+      !Number.isFinite(value) || value < 0 || value > 100
+    ) ||
+    Math.abs(shares.reduce((a, b) => a + b, 0) - 100) > 0.01
+  ) {
+    showMessage(
+      `مجموع سهم‌های هفته‌های ماه ${month} باید ۱۰۰٪ باشد و هر سهم بین صفر تا ۱۰۰ قرار بگیرد.`,
+      true
     );
-
-    const achievement = Number(
-      row.querySelector<HTMLInputElement>(".achievement")?.value || 100
-    );
-
-    const shares = Array.from(
-      row.querySelectorAll<HTMLInputElement>(".share")
-    ).map(input => Number(input.value));
-
-    if (
-      shares.length !== 4 ||
-      Math.abs(shares.reduce((a, b) => a + b, 0) - 100) > 0.01
-    ) {
-      throw new Error(
-        `مجموع سهم‌های هفته‌های ماه ${month} باید ۱۰۰ باشد.`
-      );
-    }
-
-    months.push({
-      month,
-      target,
-      achievement_rate: achievement,
-      weekly_shares: shares
-    });
-  });
+    return;
+  }
 
   try {
+    saveButton.disabled = true;
+
     await request(`/annual-plan/${selectedYear}`, {
       method: "PUT",
       body: JSON.stringify({
         year: selectedYear,
-        months
+        months: [{
+          month,
+          target,
+          achievement_rate: achievement,
+          weekly_shares: shares
+        }]
       })
     });
 
-    showMessage("برنامه سالانه ذخیره شد.");
+    showMessage(`برنامه ماه ${monthNames[month - 1]} ذخیره شد.`);
+    await loadAnnualPlan();
+
   } catch (error) {
     showMessage(String(error), true);
+    saveButton.disabled = false;
   }
 }
 
@@ -499,62 +709,62 @@ async function loadCashflow(): Promise<void> {
       (sum, week) => sum + week.actual_cash_in, 0
     );
 
-    const totalVariance = data.weeks.reduce(
+    const totalاختلاف = data.weeks.reduce(
       (sum, week) => sum + week.cash_in_variance, 0
     );
 
     panel.innerHTML = `
       <div class="section-heading">
-        <h2>Annual Cash Flow ${data.year}</h2>
+        <h2>جریان نقدی سالانه ${data.year}</h2>
         <span class="hint">
-          ${data.weeks.length} weeks | Saturday to Friday
+          ${data.weeks.length} هفته | شنبه تا جمعه
         </span>
       </div>
 
       <div class="summary-grid">
         <div class="summary-card">
-          <span>Annual Forecast Sales</span>
+          <span>پیش‌بینی فروش سالانه</span>
           <strong>${money(totalForecastSales)}</strong>
         </div>
 
         <div class="summary-card">
-          <span>Expected Cash In</span>
+          <span>وجه نقد مورد انتظار</span>
           <strong>${money(totalExpectedCashIn)}</strong>
         </div>
 
         <div class="summary-card">
-          <span>Actual Cash In</span>
+          <span>دریافتی واقعی</span>
           <strong>${money(totalActualCashIn)}</strong>
         </div>
 
         <div class="summary-card">
-          <span>Variance</span>
-          <strong>${money(totalVariance)}</strong>
+          <span>اختلاف</span>
+          <strong>${money(totalاختلاف)}</strong>
         </div>
 
         <div class="summary-card">
-          <span>Cash In Carryover</span>
+          <span>وصول انتقالی به دوره بعد</span>
           <strong>${money(data.carryover.expected_cash_in)}</strong>
         </div>
       </div>
 
       <p class="hint">
-        Expand each week to view and enter Actual Cash In by Gateway.
-        Variance = Actual - Expected.
+        برای مشاهده و ثبت دریافتی واقعی هر درگاه، جزئیات هفته را باز کنید.
+        اختلاف = دریافتی واقعی منهای وجه نقد مورد انتظار.
       </p>
 
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Week</th>
-              <th>Start Date</th>
-              <th>End Date</th>
-              <th>Forecast Sales</th>
-              <th>Expected Cash In</th>
-              <th>Actual Cash In</th>
-              <th>Variance</th>
-              <th>Gateway Details</th>
+              <th>هفته</th>
+              <th>تاریخ شروع</th>
+              <th>تاریخ پایان</th>
+              <th>پیش‌بینی فروش</th>
+              <th>وجه نقد مورد انتظار</th>
+              <th>دریافتی واقعی</th>
+              <th>اختلاف</th>
+              <th>جزئیات درگاه‌ها</th>
             </tr>
           </thead>
 
@@ -574,7 +784,7 @@ async function loadCashflow(): Promise<void> {
                     class="toggle-gateway-details"
                     data-week="${week.week_number}"
                   >
-                    View Gateways
+                    مشاهده درگاه‌ها
                   </button>
                 </td>
               </tr>
@@ -589,10 +799,10 @@ async function loadCashflow(): Promise<void> {
                     <table>
                       <thead>
                         <tr>
-                          <th>Gateway</th>
-                          <th>Expected Cash In</th>
-                          <th>Actual Cash In</th>
-                          <th>Variance</th>
+                          <th>درگاه پرداخت</th>
+                          <th>وجه نقد مورد انتظار</th>
+                          <th>دریافتی واقعی</th>
+                          <th>اختلاف</th>
                         </tr>
                       </thead>
 
@@ -606,12 +816,12 @@ async function loadCashflow(): Promise<void> {
                             <td>${money(gateway.expected_cash_in)}</td>
                             <td>
                               <input
-                                class="gateway-actual"
+                                class="gateway-actual form-control"
                                 type="number"
                                 min="0"
                                 step="0.01"
                                 value="${gateway.actual_cash_in ?? ""}"
-                                placeholder="Enter actual"
+                                placeholder="مبلغ به میلیارد تومان"
                               />
                             </td>
                             <td>
@@ -630,7 +840,7 @@ async function loadCashflow(): Promise<void> {
                     class="save-gateway-actual"
                     data-week-start="${week.start_date}"
                   >
-                    Save Gateway Actuals
+                    ذخیره دریافتی واقعی درگاه‌ها
                   </button>
                 </td>
               </tr>
@@ -654,12 +864,12 @@ async function loadCashflow(): Promise<void> {
 
         details.hidden = !details.hidden;
         button.textContent = details.hidden
-          ? "View Gateways"
-          : "Hide Gateways";
+          ? "مشاهده درگاه‌ها"
+          : "بستن جزئیات درگاه‌ها";
       });
     });
 
-    // Save Actual Cash In by Gateway
+    // Save دریافتی واقعی by Gateway
     panel.querySelectorAll<HTMLButtonElement>(
       ".save-gateway-actual"
     ).forEach(button => {
@@ -670,7 +880,7 @@ async function loadCashflow(): Promise<void> {
         );
 
         if (!weekStartDate || !detailsRow) {
-          showMessage("Invalid week information.", true);
+          showMessage("اطلاعات هفته معتبر نیست.", true);
           return;
         }
 
@@ -699,7 +909,7 @@ async function loadCashflow(): Promise<void> {
             rawValue === ""
           ) {
             showMessage(
-              "Enter an Actual Cash In value for every Gateway.",
+              "مبلغ دریافتی واقعی را برای تمام درگاه‌ها وارد کنید.",
               true
             );
             return;
@@ -712,7 +922,7 @@ async function loadCashflow(): Promise<void> {
             actualAmount < 0
           ) {
             showMessage(
-              "Actual Cash In must be a valid non-negative number.",
+              "دریافتی واقعی must be a valid non-negative number.",
               true
             );
             return;
@@ -725,7 +935,7 @@ async function loadCashflow(): Promise<void> {
         }
 
         if (gateways.length === 0) {
-          showMessage("No Gateway data found.", true);
+          showMessage("اطلاعاتی برای درگاه‌ها یافت نشد.", true);
           return;
         }
 
@@ -742,7 +952,7 @@ async function loadCashflow(): Promise<void> {
           });
 
           showMessage(
-            `Gateway Actual Cash In for week ${weekStartDate} saved.`
+            `Gateway دریافتی واقعی for week ${weekStartDate} saved.`
           );
 
           await loadCashflow();
@@ -815,29 +1025,62 @@ async function loadAnnualGatewayShares(): Promise<void> {
                 </p>
 
                 ${week.gateways.map(gateway => `
-                  <div
-                    class="annual-gateway-item"
-                    data-week-start="${week.week_start_date}"
-                    data-gateway-id="${gateway.gateway_id}"
-                  >
-                    <label>${gateway.name}</label>
+                <div
+                  class="annual-gateway-item"
+                  data-week-start="${week.week_start_date}"
+                  data-gateway-id="${gateway.gateway_id}"
+                >
+                  <label>${gateway.name}</label>
 
-                    <input
-                      class="annual-gateway-share"
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      value="${gateway.share_percent}"
-                    />
+                  <span class="display-value">
+                    ${gateway.share_percent}%
+                  </span>
 
-                    <small>
-                      ${gateway.is_custom
-                        ? "اختصاصی"
-                        : "پیش‌فرض"}
-                    </small>
-                  </div>
-                `).join("")}
+                  <input
+                    class="annual-gateway-share form-control"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value="${gateway.share_percent}"
+                    hidden
+                  />
+
+                  <small>
+                    ${gateway.is_custom
+                      ? "اختصاصی"
+                      : "پیش‌فرض"}
+                  </small>
+                </div>
+              `).join("")}
+
+              <div class="gateway-week-actions">
+                <button
+                  type="button"
+                  class="icon-button primary small edit-week-shares"
+                  title="ویرایش سهم هفته"
+                  aria-label="ویرایش سهم هفته">
+                  <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                </button>
+
+                <button
+                  type="button"
+                  class="icon-button success small save-week-shares"
+                  title="ذخیره سهم هفته"
+                  aria-label="ذخیره سهم هفته"
+                  hidden>
+                  <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                </button>
+
+                <button
+                  type="button"
+                  class="icon-button small cancel-week-shares"
+                  title="انصراف از ویرایش"
+                  aria-label="انصراف از ویرایش"
+                  hidden>
+                  <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+              </div>
 
                 <p class="share-total">
                   مجموع:
@@ -849,33 +1092,79 @@ async function loadAnnualGatewayShares(): Promise<void> {
         </div>
       `).join("")}
 
-      <div class="section-heading">
-        <button id="save-annual-gateway-shares">
-          ذخیره سهم هفته‌ها
-        </button>
-      </div>
     `;
 
     updateAnnualGatewayShareTotals(panel);
 
-    panel.querySelectorAll<HTMLInputElement>(
-      ".annual-gateway-share"
-    ).forEach(input => {
-      input.addEventListener("input", () => {
-        const weekElement = input.closest<HTMLElement>(
-          ".annual-gateway-week"
-        );
+    panel.querySelectorAll<HTMLDivElement>(
+      ".annual-gateway-week"
+    ).forEach(weekElement => {
+      const inputs = Array.from(
+        weekElement.querySelectorAll<HTMLInputElement>(
+          ".annual-gateway-share"
+        )
+      );
 
-        if (weekElement) {
-          weekElement.dataset.dirty = "true";
-        }
+      const displays = Array.from(
+        weekElement.querySelectorAll<HTMLElement>(
+          ".display-value"
+        )
+      );
 
+      const editButton = weekElement.querySelector<HTMLButtonElement>(
+        ".edit-week-shares"
+      )!;
+
+      const saveButton = weekElement.querySelector<HTMLButtonElement>(
+        ".save-week-shares"
+      )!;
+
+      const cancelButton = weekElement.querySelector<HTMLButtonElement>(
+        ".cancel-week-shares"
+      )!;
+
+      let originalValues = inputs.map(input => input.value);
+
+      const setEditMode = (editing: boolean) => {
+        inputs.forEach(input => {
+          input.hidden = !editing;
+        });
+
+        displays.forEach(display => {
+          display.hidden = editing;
+        });
+
+        editButton.hidden = editing;
+        saveButton.hidden = !editing;
+        cancelButton.hidden = !editing;
+      };
+
+      editButton.addEventListener("click", () => {
+        originalValues = inputs.map(input => input.value);
+        setEditMode(true);
+      });
+
+      cancelButton.addEventListener("click", () => {
+        inputs.forEach((input, index) => {
+          input.value = originalValues[index];
+        });
+
+        delete weekElement.dataset.dirty;
+
+        setEditMode(false);
         updateAnnualGatewayShareTotals(panel);
+      });
+      saveButton.addEventListener("click", async () => {
+        await saveAnnualGatewayShares(weekElement);
+      });
+      inputs.forEach(input => {
+        input.addEventListener("input", () => {
+          weekElement.dataset.dirty = "true";
+          updateAnnualGatewayShareTotals(panel);
+        });
       });
     });
 
-    panel.querySelector("#save-annual-gateway-shares")
-      ?.addEventListener("click", saveAnnualGatewayShares);
 
   } catch (error) {
     showMessage(String(error), true);
@@ -919,7 +1208,9 @@ function updateAnnualGatewayShareTotals(
   });
 }
 
-async function saveAnnualGatewayShares(): Promise<void> {
+async function saveAnnualGatewayShares(
+  targetWeek?: HTMLDivElement
+): Promise<void> {
   const panel = document.querySelector<HTMLDivElement>(
     "#annual-gateway-shares"
   );
@@ -930,7 +1221,11 @@ async function saveAnnualGatewayShares(): Promise<void> {
     panel.querySelectorAll<HTMLDivElement>(
       ".annual-gateway-week"
     )
-  ).filter(weekElement => weekElement.dataset.dirty === "true");
+    ).filter(weekElement =>
+      targetWeek
+        ? weekElement === targetWeek
+        : weekElement.dataset.dirty === "true"
+    );
 
   const weeks = [];
 
@@ -977,7 +1272,7 @@ async function saveAnnualGatewayShares(): Promise<void> {
 
     if (!valid || Math.abs(total - 100) > 0.01) {
       showMessage(
-        `مجموع سهم Gatewayهای هفته ${weekStartDate} باید ۱۰۰٪ باشد.`,
+        `مجموع سهم درگاه‌های هفته ${weekStartDate} باید ۱۰۰٪ باشد.`,
         true
       );
       return;
@@ -993,12 +1288,6 @@ async function saveAnnualGatewayShares(): Promise<void> {
     showMessage("هفته‌ای برای ذخیره وجود ندارد.", true);
     return;
   }
-
-  const button = panel.querySelector<HTMLButtonElement>(
-    "#save-annual-gateway-shares"
-  );
-
-  if (button) button.disabled = true;
 
   try {
     await request("/gateways/annual-shares", {
@@ -1016,8 +1305,6 @@ async function saveAnnualGatewayShares(): Promise<void> {
 
   } catch (error) {
     showMessage(String(error), true);
-  } finally {
-    if (button) button.disabled = false;
   }
 }
 
@@ -1032,15 +1319,15 @@ async function loadGateways(): Promise<void> {
 
     panel.innerHTML = `
       <div class="section-heading">
-        <h2>مدیریت Gatewayها</h2>
-        <button id="add-gateway">افزودن Gateway</button>
+        <h2>مدیریت درگاه‌ها</h2>
+        <button id="add-gateway">افزودن درگاه</button>
       </div>
 
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>نام Gateway</th>
+              <th>نام درگاه</th>
               <th>سهم فروش (%)</th>
               <th>روز تسویه</th>
               <th>کارمزد (%)</th>
@@ -1050,23 +1337,64 @@ async function loadGateways(): Promise<void> {
           <tbody>
             ${gateways.map(gateway => `
               <tr data-id="${gateway.id}">
-                <td><input class="name" value="${gateway.name}" /></td>
-                <td><input class="share" type="number"
-                  min="0" max="100" value="${gateway.share_percent}" /></td>
-                <td><input class="days" type="number"
-                  min="0" value="${gateway.settlement_days}" /></td>
-                <td><input class="fee" type="number"
+              <td>
+                <span class="display-value">${gateway.name}</span>
+                <input class="name form-control" value="${gateway.name}" hidden />
+              </td>
+              <td>
+                <span class="display-value">${gateway.share_percent}</span>
+                <input class="share form-control" type="number"
+                  min="0" max="100" value="${gateway.share_percent}" hidden />
+              </td>
+              <td>
+                <span class="display-value">${gateway.settlement_days}</span>
+                <input class="days form-control" type="number"
+                  min="0" value="${gateway.settlement_days}" hidden />
+              </td>
+              <td>
+                <span class="display-value">${gateway.fee_percent}</span>
+                <input class="fee form-control" type="number"
                   min="0" max="100" step="0.01"
-                  value="${gateway.fee_percent}" /></td>
-                <td>
-                  <button class="save-gateway">ذخیره</button>
-                  <button class="delete-gateway secondary">حذف</button>
+                  value="${gateway.fee_percent}" hidden />
+              </td>                <td>
+                  <div class="gateway-actions">
+                    <button type="button"
+                      class="icon-button primary small edit-gateway"
+                      title="ویرایش درگاه"
+                      aria-label="ویرایش درگاه">
+                      <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                    </button>
+
+                    <button type="button"
+                      class="icon-button success small save-gateway"
+                      title="ذخیره تغییرات"
+                      aria-label="ذخیره تغییرات"
+                      hidden>
+                      <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                    </button>
+
+                    <button type="button"
+                      class="icon-button small cancel-gateway"
+                      title="انصراف از ویرایش"
+                      aria-label="انصراف از ویرایش"
+                      hidden>
+                      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
+
+                    <button type="button"
+                      class="icon-button danger small delete-gateway"
+                      title="حذف درگاه"
+                      aria-label="حذف درگاه">
+                      <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                    </button>
+                  </div>
                 </td>
               </tr>
             `).join("")}
           </tbody>
         </table>
       </div>
+
       <div id="annual-gateway-shares"></div>
     `;
 
@@ -1074,46 +1402,116 @@ async function loadGateways(): Promise<void> {
       .forEach(row => {
         const id = Number(row.dataset.id);
 
-        row.querySelector(".save-gateway")
-          ?.addEventListener("click", async () => {
-            try {
-              await request(`/gateways/${id}`, {
-                method: "PUT",
-                body: JSON.stringify({
-                  name: row.querySelector<HTMLInputElement>(".name")!.value,
-                  share_percent: Number(
-                    row.querySelector<HTMLInputElement>(".share")!.value
-                  ),
-                  settlement_days: Number(
-                    row.querySelector<HTMLInputElement>(".days")!.value
-                  ),
-                  fee_percent: Number(
-                    row.querySelector<HTMLInputElement>(".fee")!.value
-                  )
-                })
-              });
+        const nameInput = row.querySelector<HTMLInputElement>(".name")!;
+        const shareInput = row.querySelector<HTMLInputElement>(".share")!;
+        const daysInput = row.querySelector<HTMLInputElement>(".days")!;
+        const feeInput = row.querySelector<HTMLInputElement>(".fee")!;
 
-              showMessage("Gateway ذخیره شد.");
-            } catch (error) {
-              showMessage(String(error), true);
-            }
+        const inputs = [
+          nameInput,
+          shareInput,
+          daysInput,
+          feeInput
+        ];
+
+        const displayValues = Array.from(
+          row.querySelectorAll<HTMLElement>(".display-value")
+        );
+
+        const editButton = row.querySelector<HTMLButtonElement>(".edit-gateway")!;
+        const saveButton = row.querySelector<HTMLButtonElement>(".save-gateway")!;
+        const cancelButton = row.querySelector<HTMLButtonElement>(".cancel-gateway")!;
+        const deleteButton = row.querySelector<HTMLButtonElement>(".delete-gateway")!;
+
+        let originalValues = inputs.map(input => input.value);
+
+        const setEditMode = (editing: boolean) => {
+          inputs.forEach(input => {
+            input.hidden = !editing;
+            input.readOnly = !editing;
           });
 
-        row.querySelector(".delete-gateway")
-          ?.addEventListener("click", async () => {
-            if (!confirm("Gateway غیرفعال شود؟")) return;
+          displayValues.forEach(element => {
+            element.hidden = editing;
+          });
 
+          editButton.hidden = editing;
+          saveButton.hidden = !editing;
+          cancelButton.hidden = !editing;
+          deleteButton.hidden = editing;
+        };
+
+        editButton.addEventListener("click", () => {
+          originalValues = inputs.map(input => input.value);
+          setEditMode(true);
+          nameInput.focus();
+        });
+
+        cancelButton.addEventListener("click", () => {
+          inputs.forEach((input, index) => {
+            input.value = originalValues[index];
+          });
+
+          setEditMode(false);
+        });
+
+        saveButton.addEventListener("click", async () => {
+          if (!nameInput.value.trim()) {
+            showMessage("نام درگاه نمی‌تواند خالی باشد.", true);
+            return;
+          }
+
+          if (
+            Number(shareInput.value) < 0 ||
+            Number(shareInput.value) > 100 ||
+            Number(daysInput.value) < 0 ||
+            Number(feeInput.value) < 0 ||
+            Number(feeInput.value) > 100
+          ) {
+            showMessage("مقادیر واردشده معتبر نیستند.", true);
+            return;
+          }
+
+          try {
+            saveButton.disabled = true;
+
+            await request(`/gateways/${id}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                name: nameInput.value.trim(),
+                share_percent: Number(shareInput.value),
+                settlement_days: Number(daysInput.value),
+                fee_percent: Number(feeInput.value)
+              })
+            });
+
+            showMessage("درگاه ذخیره شد.");
+            await loadGateways();
+          } catch (error) {
+            showMessage(String(error), true);
+            saveButton.disabled = false;
+          }
+        });
+
+        deleteButton.addEventListener("click", async () => {
+          if (!confirm("درگاه غیرفعال شود؟")) return;
+
+          try {
             await request(`/gateways/${id}`, {
               method: "DELETE"
             });
 
-            loadGateways();
-          });
+            showMessage("درگاه غیرفعال شد.");
+            await loadGateways();
+          } catch (error) {
+            showMessage(String(error), true);
+          }
+        });
       });
 
     document.querySelector("#add-gateway")
       ?.addEventListener("click", addGateway);
-    
+
     await loadAnnualGatewayShares();
 
   } catch (error) {
@@ -1122,7 +1520,7 @@ async function loadGateways(): Promise<void> {
 }
 
 async function addGateway(): Promise<void> {
-  const name = prompt("نام Gateway:");
+  const name = prompt("نام درگاه:");
   if (!name) return;
 
   try {
@@ -1150,6 +1548,7 @@ type Medium = {
 };
 
 type MarketingData = {
+  excluded_medium_ids: number[];
   items: Array<{
     medium_id: number;
     medium: string;
@@ -1176,6 +1575,7 @@ type MarketingLock = {
   unlocked_at: string | null;
 };
 
+
 async function loadMarketing(): Promise<void> {
   const panel = document.querySelector<HTMLDivElement>("#marketing");
   if (!panel) return;
@@ -1183,17 +1583,17 @@ async function loadMarketing(): Promise<void> {
   try {
     const [media, data, lock] = await Promise.all([
       request<Medium[]>("/marketing/media"),
-      request<MarketingData>(
-        `/marketing/${selectedYear}/${selectedMonth}`
-      ),
-      request<MarketingLock>(
-        `/marketing/lock/${selectedYear}/${selectedMonth}`
-      )
+      request<MarketingData>(`/marketing/${selectedYear}/${selectedMonth}`),
+      request<MarketingLock>(`/marketing/lock/${selectedYear}/${selectedMonth}`)
     ]);
 
     const isAdmin = currentUser?.role === "admin";
     const isLocked = lock.is_locked;
     const canEditApprovedBudget = isAdmin || !isLocked;
+
+    const visibleMedia = media.filter(
+      medium => !data.excluded_medium_ids.includes(medium.id)
+    );
 
     const lookup = new Map(
       data.items.map(item => [
@@ -1219,11 +1619,17 @@ async function loadMarketing(): Promise<void> {
           <strong>${isLocked ? "قفل‌شده" : "باز"}</strong>
         </span>
         ${isAdmin ? `
-          <button id="toggle-month-lock" class="secondary" type="button">
-            ${isLocked ? "بازکردن قفل ماه" : "قفل‌کردن ماه"}
+          <button
+            id="toggle-month-lock"
+            class="icon-button small lock-toggle ${isLocked ? "locked" : "unlocked"}"
+            type="button"
+            title="${isLocked ? "بازکردن قفل ماه" : "قفل‌کردن ماه"}"
+            aria-label="${isLocked ? "بازکردن قفل ماه" : "قفل‌کردن ماه"}">
+            <i class="fa-solid ${isLocked ? "fa-lock" : "fa-lock-open"}" aria-hidden="true"></i>
           </button>
         ` : ""}
       </div>
+
       <div class="summary-grid">
         <div class="summary-card">
           <span>بودجه مصوب</span>
@@ -1257,51 +1663,97 @@ async function loadMarketing(): Promise<void> {
                 <th>بودجه مصوب</th>
                 <th>هزینه واقعی</th>
                 <th>مانده</th>
-                <th>ذخیره</th>
+                <th>عملیات</th>
               `).join("")}
             </tr>
           </thead>
 
           <tbody>
-            ${media.map(medium => `
+            ${visibleMedia.map(medium => `
               <tr data-medium="${medium.id}">
-                <td class="medium-name">${medium.name}</td>
+                <td class="medium-name">
+                  <span>${medium.name}</span>
+                  ${isAdmin ? `
+                    <button
+                      type="button"
+                      class="icon-button danger small remove-medium-month"
+                      data-medium-id="${medium.id}"
+                      title="حذف مدیا از این ماه"
+                      aria-label="حذف مدیا از این ماه">
+                      <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                    </button>
+                  ` : ""}
+                </td>
 
                 ${[1, 2, 3, 4].map(week => {
                   const item = lookup.get(`${medium.id}-${week}`);
+                  const budget = item?.approved_budget ?? 0;
+                  const spend = item?.actual_spend ?? 0;
 
                   return `
                     <td>
+                      <span class="budget-display" data-week="${week}">
+                        ${money(budget)}
+                      </span>
                       <input
-                        class="budget"
+                        class="budget form-control"
                         data-week="${week}"
                         type="number"
                         min="0"
-                        value="${item?.approved_budget ?? 0}"
+                        step="any"
+                        value="${budget}"
+                        hidden
                         ${canEditApprovedBudget ? "" : "disabled"}
                       />
                     </td>
 
                     <td>
+                      <span class="spend-display" data-week="${week}">
+                        ${money(spend)}
+                      </span>
                       <input
-                        class="spend"
+                        class="spend form-control"
                         data-week="${week}"
                         type="number"
                         min="0"
-                        value="${item?.actual_spend ?? 0}"
+                        step="any"
+                        value="${spend}"
+                        hidden
                       />
                     </td>
 
-                    <td class="remaining"
-                        data-week="${week}">
-                      ${money(item?.remaining_budget ?? 0)}
+                    <td class="remaining" data-week="${week}">
+                      ${money(budget - spend)}
                     </td>
 
-                    <td>
+                    <td class="marketing-actions" data-week="${week}">
                       <button
-                        class="save-budget"
-                        data-week="${week}">
-                        ذخیره
+                        type="button"
+                        class="icon-button primary small edit-budget"
+                        data-week="${week}"
+                        title="ویرایش هفته ${week}"
+                        aria-label="ویرایش هفته ${week}">
+                        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="icon-button success small save-budget"
+                        data-week="${week}"
+                        title="ذخیره"
+                        aria-label="ذخیره"
+                        hidden>
+                        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="icon-button danger small cancel-budget"
+                        data-week="${week}"
+                        title="انصراف"
+                        aria-label="انصراف"
+                        hidden>
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                       </button>
                     </td>
                   `;
@@ -1313,13 +1765,39 @@ async function loadMarketing(): Promise<void> {
       </div>
     `;
 
+    panel.querySelectorAll<HTMLButtonElement>(
+      ".remove-medium-month"
+    ).forEach(button => {
+      button.addEventListener("click", async () => {
+        const mediumId = Number(button.dataset.mediumId);
+        const medium = media.find(item => item.id === mediumId);
+        if (!medium) return;
+
+        if (!confirm(
+          `مدیای «${medium.name}» از بودجه ${selectedYear}/${selectedMonth} حذف شود؟`
+        )) return;
+
+        button.disabled = true;
+
+        try {
+          await request(
+            `/marketing/media/${mediumId}/exclusion/${selectedYear}/${selectedMonth}`,
+            { method: "PUT" }
+          );
+          showMessage("مدیا از بودجه این ماه حذف شد.");
+          await loadMarketing();
+        } catch (error) {
+          showMessage(String(error), true);
+          button.disabled = false;
+        }
+      });
+    });
+
     panel.querySelector("#initialize-media")
       ?.addEventListener("click", async () => {
         try {
-          await request("/marketing/initialize", {
-            method: "POST"
-          });
-          loadMarketing();
+          await request("/marketing/initialize", { method: "POST" });
+          await loadMarketing();
         } catch (error) {
           showMessage(String(error), true);
         }
@@ -1332,14 +1810,11 @@ async function loadMarketing(): Promise<void> {
       ?.addEventListener("click", async () => {
         const action = isLocked ? "بازکردن قفل" : "قفل‌کردن";
 
-        if (!confirm(`${action} بودجه این ماه را تأیید می‌کنید؟`)) {
-          return;
-        }
+        if (!confirm(`${action} بودجه این ماه را تأیید می‌کنید؟`)) return;
 
         const button = panel.querySelector<HTMLButtonElement>(
           "#toggle-month-lock"
         );
-
         if (button) button.disabled = true;
 
         try {
@@ -1366,103 +1841,143 @@ async function loadMarketing(): Promise<void> {
     panel.querySelectorAll<HTMLTableRowElement>(
       ".marketing-matrix tbody tr"
     ).forEach(row => {
+      const getInput = (
+        selector: string
+      ): HTMLInputElement | null =>
+        row.querySelector<HTMLInputElement>(selector);
+
       [1, 2, 3, 4].forEach(week => {
-        const budgetInput = row.querySelector<HTMLInputElement>(
-          `.budget[data-week="${week}"]`
-        );
+        const budgetInput = getInput(`.budget[data-week="${week}"]`);
+        const spendInput = getInput(`.spend[data-week="${week}"]`);
 
-        const spendInput = row.querySelector<HTMLInputElement>(
-          `.spend[data-week="${week}"]`
+        const budgetDisplay = row.querySelector<HTMLElement>(
+          `.budget-display[data-week="${week}"]`
         );
-
+        const spendDisplay = row.querySelector<HTMLElement>(
+          `.spend-display[data-week="${week}"]`
+        );
         const remaining = row.querySelector<HTMLElement>(
           `.remaining[data-week="${week}"]`
         );
 
-        if (!budgetInput || !spendInput) return;
+        const editButton = row.querySelector<HTMLButtonElement>(
+          `.edit-budget[data-week="${week}"]`
+        );
+        const saveButton = row.querySelector<HTMLButtonElement>(
+          `.save-budget[data-week="${week}"]`
+        );
+        const cancelButton = row.querySelector<HTMLButtonElement>(
+          `.cancel-budget[data-week="${week}"]`
+        );
+
+        if (
+          !budgetInput || !spendInput ||
+          !budgetDisplay || !spendDisplay ||
+          !remaining || !editButton ||
+          !saveButton || !cancelButton
+        ) return;
+
+        let originalBudget = budgetInput.value;
+        let originalSpend = spendInput.value;
 
         const updateRemaining = () => {
-          const value =
-            Number(budgetInput.value) -
-            Number(spendInput.value);
+          remaining.textContent = money(
+            Number(budgetInput.value) - Number(spendInput.value)
+          );
+        };
 
-          if (remaining) {
-            remaining.textContent = money(value);
-          }
+        const setEditing = (editing: boolean) => {
+          budgetDisplay.hidden = editing;
+          spendDisplay.hidden = editing;
+          budgetInput.hidden = !editing;
+          spendInput.hidden = !editing;
+
+          editButton.hidden = editing;
+          saveButton.hidden = !editing;
+          cancelButton.hidden = !editing;
         };
 
         budgetInput.addEventListener("input", updateRemaining);
         spendInput.addEventListener("input", updateRemaining);
-      });
-    });
 
-    panel.querySelectorAll<HTMLButtonElement>(
-      ".save-budget"
-    ).forEach(button => {
-      button.addEventListener("click", async () => {
-        const row = button.closest<HTMLTableRowElement>("tr");
-        if (!row) return;
+        editButton.addEventListener("click", () => {
+          originalBudget = budgetInput.value;
+          originalSpend = spendInput.value;
+          setEditing(true);
+        });
 
-        const week = Number(button.dataset.week);
-        const mediumId = Number(row.dataset.medium);
+        cancelButton.addEventListener("click", () => {
+          budgetInput.value = originalBudget;
+          spendInput.value = originalSpend;
+          updateRemaining();
+          setEditing(false);
+        });
 
-        const budgetInput = row.querySelector<HTMLInputElement>(
-          `.budget[data-week="${week}"]`
-        );
+        saveButton.addEventListener("click", async () => {
+          const mediumId = Number(row.dataset.medium);
+          const approvedBudget = Number(budgetInput.value);
+          const actualSpend = Number(spendInput.value);
 
-        const spendInput = row.querySelector<HTMLInputElement>(
-          `.spend[data-week="${week}"]`
-        );
+          if (
+            !Number.isFinite(approvedBudget) ||
+            !Number.isFinite(actualSpend) ||
+            approvedBudget < 0 ||
+            actualSpend < 0
+          ) {
+            showMessage(
+              "مقادیر بودجه و هزینه باید معتبر و غیرمنفی باشند.",
+              true
+            );
+            return;
+          }
 
-        if (!budgetInput || !spendInput) return;
+          if (!canEditApprovedBudget &&
+              budgetInput.value !== originalBudget) {
+            showMessage(
+              "در ماه قفل‌شده امکان تغییر بودجه مصوب برای کاربر عادی وجود ندارد.",
+              true
+            );
+            budgetInput.value = originalBudget;
+            updateRemaining();
+            return;
+          }
 
-        const approvedBudget = Number(budgetInput.value);
-        const actualSpend = Number(spendInput.value);
+          saveButton.disabled = true;
+          cancelButton.disabled = true;
 
-        if (
-          !Number.isFinite(approvedBudget) ||
-          !Number.isFinite(actualSpend) ||
-          approvedBudget < 0 ||
-          actualSpend < 0
-        ) {
-          showMessage("مقادیر بودجه و هزینه باید معتبر و غیرمنفی باشند.", true);
-          return;
-        }
+          try {
+            if (canEditApprovedBudget) {
+              await request("/marketing/budget/approved", {
+                method: "PUT",
+                body: JSON.stringify({
+                  year: selectedYear,
+                  month: selectedMonth,
+                  medium_id: mediumId,
+                  week_number: week,
+                  approved_budget: approvedBudget
+                })
+              });
+            }
 
-        try {
-          button.disabled = true;
-
-          if (canEditApprovedBudget) {
-            await request("/marketing/budget/approved", {
+            await request("/marketing/budget/actual", {
               method: "PUT",
               body: JSON.stringify({
                 year: selectedYear,
                 month: selectedMonth,
                 medium_id: mediumId,
                 week_number: week,
-                approved_budget: approvedBudget
+                actual_spend: actualSpend
               })
             });
+
+            showMessage(`اطلاعات هفته ${week} ذخیره شد.`);
+            await loadMarketing();
+          } catch (error) {
+            showMessage(String(error), true);
+            saveButton.disabled = false;
+            cancelButton.disabled = false;
           }
-
-          await request("/marketing/budget/actual", {
-            method: "PUT",
-            body: JSON.stringify({
-              year: selectedYear,
-              month: selectedMonth,
-              medium_id: mediumId,
-              week_number: week,
-              actual_spend: actualSpend
-            })
-          });
-
-          showMessage(`اطلاعات هفته ${week} ذخیره شد.`);
-          await loadMarketing();
-
-        } catch (error) {
-          showMessage(String(error), true);
-          button.disabled = false;
-        }
+        });
       });
     });
 
@@ -1491,15 +2006,3 @@ async function addMedium(): Promise<void> {
 // ---------------- Start ----------------
 
 initializeAuth();
-
-
-
-
-
-
-
-
-
-
-
-

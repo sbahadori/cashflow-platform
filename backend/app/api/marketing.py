@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 import pandas as pd
 
 from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.core.database import get_db
-from app.models import MarketingMedium, MarketingWeeklyBudget, MarketingAuditLog, MarketingMonthLock
+from app.models import MarketingMedium, MarketingWeeklyBudget, MarketingAuditLog, MarketingMonthLock, MarketingMediumExclusion
 from app.api.auth import get_current_user, get_admin_user
 from app.models import User
 from app.schemas import (
@@ -327,12 +327,113 @@ def unlock_month(
         "is_locked": False,
         "unlocked_at": now.isoformat(),
     }
+@router.put("/media/{medium_id}/exclusion/{year}/{month}")
+def exclude_marketing_medium(
+    medium_id: int,
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_admin_user),
+):
+    if month < 1 or month > 12:
+        raise HTTPException(400, "Invalid month")
+
+    medium = db.query(MarketingMedium).filter(
+        MarketingMedium.id == medium_id,
+        MarketingMedium.active == True,
+    ).first()
+
+    if not medium:
+        raise HTTPException(404, "Marketing medium not found")
+
+    existing = db.query(MarketingMediumExclusion).filter(
+        MarketingMediumExclusion.year == year,
+        MarketingMediumExclusion.month == month,
+        MarketingMediumExclusion.medium_id == medium_id,
+    ).first()
+
+    if existing:
+        return {"message": "Medium already excluded from this month"}
+
+    exclusion = MarketingMediumExclusion(
+        year=year,
+        month=month,
+        medium_id=medium_id,
+        excluded_by=admin.id,
+        excluded_at=datetime.utcnow(),
+    )
+    db.add(exclusion)
+
+    db.add(MarketingAuditLog(
+        user_id=admin.id,
+        action="medium_excluded_from_month",
+        year=year,
+        month=month,
+        medium_id=medium_id,
+        field_name="excluded",
+        old_value="false",
+        new_value="true",
+    ))
+
+    db.commit()
+
+    return {"message": "Medium excluded from this month"}
+
+
+@router.delete("/media/{medium_id}/exclusion/{year}/{month}")
+def restore_marketing_medium(
+    medium_id: int,
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_admin_user),
+):
+    if month < 1 or month > 12:
+        raise HTTPException(400, "Invalid month")
+
+    exclusion = db.query(MarketingMediumExclusion).filter(
+        MarketingMediumExclusion.year == year,
+        MarketingMediumExclusion.month == month,
+        MarketingMediumExclusion.medium_id == medium_id,
+    ).first()
+
+    if not exclusion:
+        raise HTTPException(404, "Medium exclusion not found")
+
+    db.delete(exclusion)
+
+    db.add(MarketingAuditLog(
+        user_id=admin.id,
+        action="medium_restored_to_month",
+        year=year,
+        month=month,
+        medium_id=medium_id,
+        field_name="excluded",
+        old_value="true",
+        new_value="false",
+    ))
+
+    db.commit()
+
+    return {"message": "Medium restored to this month"}
+
 @router.get("/{year}/{month}")
 def get_marketing_budget(
     year: int,
     month: int,
     db: Session = Depends(get_db),
 ):
+    if month < 1 or month > 12:
+        raise HTTPException(400, "Invalid month")
+
+    excluded_medium_ids = {
+        row.medium_id
+        for row in db.query(MarketingMediumExclusion).filter(
+            MarketingMediumExclusion.year == year,
+            MarketingMediumExclusion.month == month,
+        ).all()
+    }
+
     rows = (
         db.query(MarketingWeeklyBudget)
         .join(MarketingMedium)
@@ -340,9 +441,12 @@ def get_marketing_budget(
             MarketingWeeklyBudget.year == year,
             MarketingWeeklyBudget.month == month,
             MarketingMedium.active == True,
+            MarketingWeeklyBudget.medium_id.notin_(excluded_medium_ids),
         )
-        .order_by(MarketingMedium.name,
-                  MarketingWeeklyBudget.week_number)
+        .order_by(
+            MarketingMedium.name,
+            MarketingWeeklyBudget.week_number,
+        )
         .all()
     )
 
@@ -367,6 +471,7 @@ def get_marketing_budget(
     return {
         "year": year,
         "month": month,
+        "excluded_medium_ids": sorted(excluded_medium_ids),
         "items": result,
         "summary": {
             "total_budget": total_budget,
@@ -378,7 +483,6 @@ def get_marketing_budget(
             ),
         },
     }
-
 
 
 from fastapi.responses import Response
@@ -747,13 +851,3 @@ def import_actual_spend(
         "message": "Actual spend imported",
         "imported_rows": len(rows),
     }
-
-
-
-
-
-
-
-
-
-
